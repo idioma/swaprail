@@ -1,0 +1,15 @@
+name = "swaprail"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+account_id = "3b763a9562e08954d25868564c456778"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
+[vars]
+FEE_BPS = "15"
+FEE_RECEIVER = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60"
+CLIENT_ID = "swaprail"

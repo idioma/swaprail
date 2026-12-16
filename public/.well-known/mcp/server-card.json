@@ -1,0 +1,1 @@
+{"serverInfo":{"name":"swaprail","title":"SwapRail","version":"0.1.0"},"transport":{"type":"streamable-http","endpoint":"/mcp"},"remotes":[{"type":"streamable-http","url":"https://swaprail.aiutino-sfida.workers.dev/mcp"}]}
