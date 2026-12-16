@@ -7,6 +7,9 @@ Non-custodial best-price token swaps on 10 EVM chains, for people and AI agents.
 - Docs for agents: https://swaprail.aiutino-sfida.workers.dev/llms.txt
 - Official MCP Registry: `dev.workers.aiutino-sfida.swaprail/swaprail`
 
+## Install in an MCP client
+Add the remote server URL \`https://swaprail.aiutino-sfida.workers.dev/mcp\` (Streamable HTTP) to your client. See [llms-install.md](llms-install.md) for a config example.
+
 ## MCP tools
 
 | Tool | Input | Output |
