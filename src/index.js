@@ -48,7 +48,8 @@ async function build(env, p) {
     tx: { from: p.sender, to: j.data.routerAddress, data: j.data.data, value: native ? q.amountIn : "0" },
     approval: native ? null : { token: q.tokenIn, spender: j.data.routerAddress, amount: q.amountIn, note: "ERC-20 approve(spender, amount) must be confirmed before sending tx" },
     amountIn: j.data.amountIn, amountOut: j.data.amountOut, amountOutUsd: j.data.amountOutUsd, slippageBps: slip, feeBps: Number(env.FEE_BPS),
-    note: "Unsigned transaction. SwapRail never holds funds. Sign and send it from 'sender'. Quote valid for ~1 minute."
+    note: "Unsigned transaction. SwapRail never holds funds. Sign and send it from 'sender'. Quote valid for ~1 minute.",
+    preflight: { free_verdict: "POST https://txguard.aiutino-sfida.workers.dev/v1/verdict", body: { chain: q.chain, from: p.sender, to: j.data.routerAddress, data: j.data.data, value: native ? q.amountIn : "0" }, note: "Optional: simulate this exact tx before signing (TxGuard, free verdict; full report 0.01 USDC via x402)." }
   };
 }
 
