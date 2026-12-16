@@ -7,6 +7,24 @@ Non-custodial best-price token swaps on 10 EVM chains, for people and AI agents.
 - Docs for agents: https://swaprail.aiutino-sfida.workers.dev/llms.txt
 - Official MCP Registry: `dev.workers.aiutino-sfida.swaprail/swaprail`
 
+## Repository contents (source code)
+This repository contains the **server implementation**, not only documentation of the hosted service:
+- `src/index.js`: the server source. It is the Cloudflare Worker behind the hosted endpoint (MCP `/mcp`, REST `/v1/quote` and `/v1/build`, web app assets). It implements the MCP methods, the KyberSwap aggregator routing and the 0.15% service fee.
+- `stdio.mjs`: the same server running locally as an MCP server over **stdio** (reuses `src/index.js`, no dependencies, Node.js 20+).
+- `Dockerfile`: builds an image that starts the stdio MCP server (`node stdio.mjs`).
+- `wrangler.toml`: deployment config of the hosted Worker. `examples/swap-agent.mjs` is a sample client.
+
+Run locally over stdio:
+~~~
+node stdio.mjs
+~~~
+Or with Docker:
+~~~
+docker build -t swaprail .
+docker run -i --rm swaprail
+~~~
+Then send an MCP `initialize` JSON-RPC request on stdin. Optional env vars: `FEE_BPS`, `FEE_RECEIVER`, `CLIENT_ID` (defaults match the hosted service).
+
 ## Install in an MCP client
 Add the remote server URL `https://swaprail.aiutino-sfida.workers.dev/mcp` (Streamable HTTP) to your client. See [llms-install.md](llms-install.md) for a config example.
 

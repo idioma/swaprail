@@ -1,0 +1,6 @@
+.git
+.secret
+.wrangler
+node_modules
+public
+assets
