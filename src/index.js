@@ -4,7 +4,7 @@ import { encodeCall, validateEncodeCallInput, ENCODE_OPS } from "./abi.js";
 import { handleA2a, buildAgentCard, buildA2aDiscovery } from "./a2a.js";
 import { buildDocsHtml } from "./docs.js";
 
-export const VERSION = "0.5.2";
+export const VERSION = "0.5.3";
 export const TXGUARD_BASE = "https://txguard.aiutino-sfida.workers.dev";
 export const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 export const FACILITATOR = "https://facilitator.payai.network";
@@ -1795,6 +1795,32 @@ async function readBodyOrQuery(req, url) {
   return Object.fromEntries(url.searchParams);
 }
 
+// ---------- MCP discovery over GET (v0.5.3): link checkers and registries that probe GET /mcp get 200 JSON ----------
+export function buildMcpDiscovery(origin) {
+  return {
+    service: "SwapRail",
+    version: VERSION,
+    transport: "streamable-http",
+    endpoint: origin + "/mcp",
+    protocol: "MCP JSON-RPC 2.0 (Streamable HTTP)",
+    usage: "POST JSON-RPC 2.0 requests (initialize, tools/list, tools/call) to this endpoint with Content-Type: application/json",
+    toolsCount: TOOLS.length,
+    tools: TOOLS.map((t) => t.name),
+    serverCard: origin + "/.well-known/mcp/server-card.json",
+    x402: {
+      version: 2,
+      network: "eip155:8453",
+      discovery: origin + "/.well-known/x402",
+      pricing: origin + "/v1/pricing",
+      guide: origin + "/x402",
+      creditPass: { endpoint: origin + "/v1/credit-pass", header: "X-SwapRail-Key", credits: 600, priceUsd: "1.00" }
+    },
+    a2a: origin + "/a2a",
+    docs: origin + "/docs",
+    repository: "https://github.com/idioma/swaprail"
+  };
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -1802,6 +1828,9 @@ export default {
     if (req.method === "OPTIONS") return J({});
     try {
       if (url.pathname === "/mcp" && req.method === "POST") return await mcp(env, req, origin);
+      if ((url.pathname === "/mcp" || url.pathname === "/mcp/") && (req.method === "GET" || req.method === "HEAD")) {
+        return J(buildMcpDiscovery(origin));
+      }
       if (url.pathname === "/v1/quote") {
         const out = await quote(env, await readBodyOrQuery(req, url));
         await recordFreeCheck(env, req, "quote");

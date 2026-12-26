@@ -92,6 +92,10 @@ Includes 3 ready-to-run skills (`swaprail-safe-swap`, `swaprail-token-prices`, `
 - **Coinbase AgentKit:** `adapters/agentkit-swaprail-provider.ts`
 - **Vercel AI SDK:** `adapters/vercel-ai-swaprail.ts`
 
+## v0.5.3: MCP Discovery over GET
+
+- `GET /mcp` and `GET /mcp/` return `200 OK` JSON discovery (`service`, `version`, `transport: "streamable-http"`, `endpoint`, `toolsCount: 10`, tools, `serverCard`, `x402`, `docs`). `POST /mcp` (Streamable HTTP MCP JSON-RPC) is unchanged.
+
 ## v0.5.2: A2A Discovery, Honest Stats & Starter Kits
 
 - `GET /a2a` and `GET /a2a/` return A2A JSON-RPC 2.0 discovery (service, version, protocol, endpoint, agent card, methods, skills, x402 extension URI). `POST /a2a` is unchanged.

@@ -885,3 +885,31 @@ test("v0.5.2: homepage, MCP server card, README and docs feature Credit Pass, Ve
     assert.ok(fs.existsSync(new URL("../examples/starters/" + f, import.meta.url)), "missing starter " + f);
   }
 });
+
+test("v0.5.3: GET /mcp and GET /mcp/ return 200 JSON MCP discovery; POST /mcp unchanged", async () => {
+  for (const path of ["/mcp", "/mcp/"]) {
+    for (const method of ["GET", "HEAD"]) {
+      const res = await worker.fetch(new Request("https://swaprail.test" + path, { method }), ENV);
+      assert.equal(res.status, 200, method + " " + path);
+      assert.match(res.headers.get("content-type"), /application\/json/);
+      if (method === "HEAD") continue;
+      const d = await res.json();
+      assert.equal(d.service, "SwapRail");
+      assert.equal(d.version, VERSION);
+      assert.equal(d.transport, "streamable-http");
+      assert.equal(d.endpoint, "https://swaprail.test/mcp");
+      assert.equal(d.toolsCount, 10);
+      assert.equal(d.tools.length, 10);
+      assert.ok(d.tools.includes("swap_quote"));
+      assert.equal(d.serverCard, "https://swaprail.test/.well-known/mcp/server-card.json");
+      assert.equal(d.x402.version, 2);
+      assert.equal(d.docs, "https://swaprail.test/docs");
+    }
+  }
+  const post = await worker.fetch(new Request("https://swaprail.test/mcp", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })
+  }), ENV);
+  assert.equal(post.status, 200);
+  assert.equal((await post.json()).result.tools.length, 10);
+});
