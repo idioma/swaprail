@@ -91,3 +91,16 @@ npx skills add idioma/swaprail
 Includes 3 ready-to-run skills (`swaprail-safe-swap`, `swaprail-token-prices`, `swaprail-encode-call`) plus drop-in TypeScript adapters supporting both x402 v2 and Credit Pass (`X-SwapRail-Key`):
 - **Coinbase AgentKit:** `adapters/agentkit-swaprail-provider.ts`
 - **Vercel AI SDK:** `adapters/vercel-ai-swaprail.ts`
+
+## v0.5.2: A2A Discovery, Honest Stats & Starter Kits
+
+- `GET /a2a` and `GET /a2a/` return A2A JSON-RPC 2.0 discovery (service, version, protocol, endpoint, agent card, methods, skills, x402 extension URI). `POST /a2a` is unchanged.
+- `GET /stats` returns real usage counters stored in `SWAPRAIL_KV`: successful free quote/build checks (REST, MCP, A2A; de-duplicated per client IP per minute) and paid calls actually settled via x402 or charged to a Credit Pass. No artificial traffic.
+- Homepage highlights the Prepaid Credit Pass (`POST /v1/credit-pass`, $1.00 USDC = 600 credits, `X-SwapRail-Key`), the [Verified Provider badge on x402-trust.com](https://x402-trust.com/provider/swaprail.aiutino-sfida.workers.dev), all 6 paid x402 v2 endpoints, the 10 supported chains and [TxGuard](https://txguard.aiutino-sfida.workers.dev).
+
+## Verified Starter Kits
+
+See [`examples/starters/`](examples/starters/):
+- [`base-safe-swap-bot-ts`](examples/starters/base-safe-swap-bot-ts): TypeScript Base safe-swap bot with TxGuard pre-sign checks (`npm install && npm run dry-run`).
+- [`base-safe-swap-bot-py`](examples/starters/base-safe-swap-bot-py): Python bot using only the standard library (`python3 bot.py --dry-run`).
+- [`mcp-agent-configs`](examples/starters/mcp-agent-configs): MCP configs for Claude Desktop, Cursor, Windsurf, Cline, OpenClaw, LangGraph & CrewAI.

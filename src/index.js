@@ -1,10 +1,10 @@
 // SwapRail: best-price token swaps & x402 DeFi endpoints for AI agents and people, via KyberSwap aggregator.
 // Non-custodial: returns calldata, the user signs. Fee: FEE_BPS of output, paid on-chain to FEE_RECEIVER inside the swap tx.
 import { encodeCall, validateEncodeCallInput, ENCODE_OPS } from "./abi.js";
-import { handleA2a, buildAgentCard } from "./a2a.js";
+import { handleA2a, buildAgentCard, buildA2aDiscovery } from "./a2a.js";
 import { buildDocsHtml } from "./docs.js";
 
-export const VERSION = "0.5.1";
+export const VERSION = "0.5.2";
 export const TXGUARD_BASE = "https://txguard.aiutino-sfida.workers.dev";
 export const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 export const FACILITATOR = "https://facilitator.payai.network";
@@ -744,6 +744,84 @@ export async function safeBuild(env, p) {
 }
 
 
+// ---------- Honest usage counters (SWAPRAIL_KV, v0.5.2) ----------
+// Real counters only: successful free quote/build checks (REST, MCP, A2A), de-duplicated per client IP per minute,
+// and paid calls that were actually settled via x402 or charged to a prepaid Credit Pass. No artificial traffic.
+export const STATS_KEY = "stats:counters:v1";
+export const STATS_SINCE = "2026-12-26 (counters started with v0.5.2)";
+const STATS_FREE_FIELDS = { quote: "freeQuotes", build: "freeBuilds" };
+
+async function statsClientHash(req) {
+  const ip = req?.headers?.get?.("cf-connecting-ip") || req?.headers?.get?.("x-forwarded-for") || "unknown";
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("swaprail-stats:" + ip));
+  return [...new Uint8Array(buf).slice(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function bumpStats(env, mutate) {
+  if (!env?.SWAPRAIL_KV) return;
+  try {
+    const cur = (await env.SWAPRAIL_KV.get(STATS_KEY, "json")) || {};
+    mutate(cur);
+    cur.updatedAt = new Date().toISOString();
+    await env.SWAPRAIL_KV.put(STATS_KEY, JSON.stringify(cur));
+  } catch {
+    // Counters must never break a paid or free response.
+  }
+}
+
+export async function recordFreeCheck(env, req, kind) {
+  const field = STATS_FREE_FIELDS[kind];
+  if (!field || !env?.SWAPRAIL_KV) return;
+  try {
+    const minute = Math.floor(Date.now() / 60000);
+    const dk = "stats:dedup:" + kind + ":" + (await statsClientHash(req)) + ":" + minute;
+    if (await env.SWAPRAIL_KV.get(dk)) return;
+    await env.SWAPRAIL_KV.put(dk, "1", { expirationTtl: 120 });
+  } catch {
+    return;
+  }
+  await bumpStats(env, (c) => { c[field] = (Number(c[field]) || 0) + 1; });
+}
+
+export async function recordPaidCall(env, R, method) {
+  await bumpStats(env, (c) => {
+    const path = R?.path || "unknown";
+    c.byEndpoint = c.byEndpoint || {};
+    c.byEndpoint[path] = c.byEndpoint[path] || { x402: 0, creditPass: 0 };
+    if (method === "credit-pass") {
+      c.paidCreditPassCalls = (Number(c.paidCreditPassCalls) || 0) + 1;
+      c.byEndpoint[path].creditPass = (Number(c.byEndpoint[path].creditPass) || 0) + 1;
+    } else {
+      if (R?.key === "creditPass") c.creditPassPurchases = (Number(c.creditPassPurchases) || 0) + 1;
+      else c.paidX402Calls = (Number(c.paidX402Calls) || 0) + 1;
+      c.byEndpoint[path].x402 = (Number(c.byEndpoint[path].x402) || 0) + 1;
+    }
+  });
+}
+
+export async function handleStats(env, origin) {
+  let c = {};
+  let kvOk = Boolean(env?.SWAPRAIL_KV);
+  if (kvOk) {
+    try { c = (await env.SWAPRAIL_KV.get(STATS_KEY, "json")) || {}; } catch { kvOk = false; }
+  }
+  const n = (k) => Number(c[k]) || 0;
+  const freeQuotes = n("freeQuotes"), freeBuilds = n("freeBuilds");
+  const paidX402 = n("paidX402Calls"), paidCredit = n("paidCreditPassCalls"), purchases = n("creditPassPurchases");
+  return J({
+    service: "SwapRail",
+    version: VERSION,
+    since: STATS_SINCE,
+    note: "Real counters only, stored in SWAPRAIL_KV. Free quote/build checks are de-duplicated per client IP per minute; paid calls count only x402 payments that settled or Credit Pass credits actually charged, and include our own test calls. No traffic is generated artificially.",
+    storage: kvOk ? "SWAPRAIL_KV" : "unavailable",
+    freeChecks: { quote: freeQuotes, build: freeBuilds, total: freeQuotes + freeBuilds },
+    paidCalls: { x402Settled: paidX402, creditPassCharged: paidCredit, creditPassPurchases: purchases, total: paidX402 + paidCredit + purchases },
+    byEndpoint: c.byEndpoint || {},
+    updatedAt: c.updatedAt || null,
+    docs: origin + "/docs"
+  });
+}
+
 // ---------- Prepaid x402 Credit Pass (SWAPRAIL_KV) ----------
 export const CREDIT_PASS_PRICE = "1000000";
 export const CREDIT_PASS_CREDITS = 600;
@@ -1162,6 +1240,7 @@ export async function handlePaid(env, origin, body, sig2, sig1, R, creditKey = n
         };
         const remTtl = expiresMs > now ? Math.max(60, Math.floor((expiresMs - now) / 1000)) : CREDIT_PASS_TTL_SEC;
         await env.SWAPRAIL_KV.put(creditKvKey(trimmedKey), JSON.stringify(updated), { expirationTtl: remTtl });
+        await recordPaidCall(env, R, "credit-pass");
         res.billing = {
           paid: true,
           method: "credit-pass",
@@ -1211,6 +1290,7 @@ export async function handlePaid(env, origin, body, sig2, sig1, R, creditKey = n
     const extra = await R.afterSettle(body, env, sresp, res);
     if (extra && typeof extra === "object") Object.assign(res, extra);
   }
+  await recordPaidCall(env, R, "x402");
   res.billing = { paid: true, method: "x402", priceUsd: R.priceUsd, settlement: sresp };
   const enc = b64(sresp);
   return J(res, 200, { "PAYMENT-RESPONSE": enc, "X-PAYMENT-RESPONSE": enc });
@@ -1697,6 +1777,7 @@ async function mcp(env, req, origin) {
       else if (name === "swap_build") res = await build(env, args);
       else if (name === "swap_chains") res = listChains(env);
       else return J({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "unknown tool: " + name } });
+      if (name === "swap_quote" || name === "swap_build") await recordFreeCheck(env, req, name === "swap_quote" ? "quote" : "build");
       return ok({ content: [{ type: "text", text: JSON.stringify(res, null, 2) }], structuredContent: res });
     } catch (e) {
       return ok({ content: [{ type: "text", text: "Error: " + (e.message || e) }], isError: true });
@@ -1721,11 +1802,22 @@ export default {
     if (req.method === "OPTIONS") return J({});
     try {
       if (url.pathname === "/mcp" && req.method === "POST") return await mcp(env, req, origin);
-      if (url.pathname === "/v1/quote") return J(await quote(env, await readBodyOrQuery(req, url)));
-      if (url.pathname === "/v1/build") return J(await build(env, await readBodyOrQuery(req, url)));
+      if (url.pathname === "/v1/quote") {
+        const out = await quote(env, await readBodyOrQuery(req, url));
+        await recordFreeCheck(env, req, "quote");
+        return J(out);
+      }
+      if (url.pathname === "/v1/build") {
+        const out = await build(env, await readBodyOrQuery(req, url));
+        await recordFreeCheck(env, req, "build");
+        return J(out);
+      }
       if (url.pathname === "/v1/chains") return J(listChains(env));
       if (url.pathname === "/v1/pricing") return J(buildPricingCatalog(env, origin));
       if (url.pathname === "/v1/credit-balance") return await handleCreditBalance(env, req, url);
+      if ((url.pathname === "/a2a" || url.pathname === "/a2a/") && (req.method === "GET" || req.method === "HEAD")) {
+        return J(buildA2aDiscovery(origin));
+      }
       if ((url.pathname === "/a2a" || url.pathname === "/a2a/") && req.method === "POST") {
         return await handleA2a(req, env, origin, { J, X402_RES, handlePaid, quote, build, listChains });
       }
@@ -1767,6 +1859,7 @@ export default {
         return H(buildX402Html(env, origin));
       }
       if (url.pathname === "/health") return J({ ok: true, version: VERSION });
+      if (url.pathname === "/stats") return await handleStats(env, origin);
       if (url.pathname === "/v1/info") return J({
         name: "SwapRail", version: VERSION, chains: Object.keys(CHAINS),
         feeBps: Number(env.FEE_BPS), feeReceiver: env.FEE_RECEIVER,

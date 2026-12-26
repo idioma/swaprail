@@ -2,7 +2,7 @@
   "serverInfo": {
     "name": "swaprail",
     "title": "SwapRail",
-    "version": "0.5.0"
+    "version": "0.5.2"
   },
   "transport": {
     "type": "streamable-http",
@@ -35,9 +35,91 @@
       "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
       "payTo": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
       "discovery": "https://swaprail.aiutino-sfida.workers.dev/.well-known/x402",
-      "creditPass": "https://swaprail.aiutino-sfida.workers.dev/v1/credit-pass"
+      "creditPass": "https://swaprail.aiutino-sfida.workers.dev/v1/credit-pass",
+      "creditPassDetails": {
+        "endpoint": "https://swaprail.aiutino-sfida.workers.dev/v1/credit-pass",
+        "price": "1.00 USDC = 600 credits",
+        "ttlDays": 90,
+        "header": "X-SwapRail-Key",
+        "balance": "https://swaprail.aiutino-sfida.workers.dev/v1/credit-balance"
+      }
     }
   },
   "documentationUrl": "https://swaprail.aiutino-sfida.workers.dev/docs",
-  "openapiUrl": "https://swaprail.aiutino-sfida.workers.dev/openapi.json"
+  "openapiUrl": "https://swaprail.aiutino-sfida.workers.dev/openapi.json",
+  "paidEndpoints": [
+    {
+      "path": "/v1/encode-call",
+      "priceUsd": "0.001",
+      "credits": 1
+    },
+    {
+      "path": "/v1/token-price",
+      "priceUsd": "0.002",
+      "credits": 2
+    },
+    {
+      "path": "/v1/pro-quote",
+      "priceUsd": "0.002",
+      "credits": 2
+    },
+    {
+      "path": "/v1/token-prices",
+      "priceUsd": "0.005",
+      "credits": 5
+    },
+    {
+      "path": "/v1/safe-build",
+      "priceUsd": "0.005",
+      "credits": 5
+    },
+    {
+      "path": "/v1/credit-pass",
+      "priceUsd": "1.00",
+      "credits": 600
+    }
+  ],
+  "chains": {
+    "supported": [
+      "base",
+      "arbitrum",
+      "ethereum",
+      "optimism",
+      "polygon",
+      "bsc",
+      "avalanche",
+      "linea",
+      "scroll",
+      "zksync"
+    ],
+    "engines": {
+      "kyberswap": [
+        "base",
+        "arbitrum",
+        "ethereum",
+        "optimism",
+        "polygon",
+        "bsc",
+        "avalanche",
+        "linea"
+      ],
+      "sushiswap": [
+        "scroll",
+        "zksync"
+      ]
+    }
+  },
+  "verification": {
+    "x402Trust": {
+      "status": "verified-provider",
+      "url": "https://x402-trust.com/provider/swaprail.aiutino-sfida.workers.dev"
+    }
+  },
+  "companion": {
+    "txguard": "https://txguard.aiutino-sfida.workers.dev",
+    "description": "TxGuard pre-sign transaction safety firewall"
+  },
+  "a2a": "https://swaprail.aiutino-sfida.workers.dev/a2a",
+  "stats": "https://swaprail.aiutino-sfida.workers.dev/stats",
+  "starterKits": "https://github.com/idioma/swaprail/tree/main/examples/starters"
 }

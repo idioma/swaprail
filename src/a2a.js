@@ -1,5 +1,5 @@
 // SwapRail A2A JSON-RPC 2.0 + Google A2A x402 Extension v0.1
-import { VERSION, TXGUARD_BASE } from "./index.js";
+import { VERSION, TXGUARD_BASE, recordFreeCheck } from "./index.js";
 
 export const A2A_X402_EXT_URI = "https://github.com/google-agentic-commerce/a2a-x402/blob/main/spec/v0.1";
 
@@ -83,6 +83,33 @@ export const A2A_SKILLS = [
 ];
 
 const VALID_SKILLS = new Set(A2A_SKILLS.map((s) => s.id));
+
+export function buildA2aDiscovery(origin) {
+  return {
+    service: "SwapRail",
+    version: VERSION,
+    protocol: "A2A JSON-RPC 2.0",
+    endpoint: origin + "/a2a",
+    agentCard: origin + "/.well-known/agent-card.json",
+    methods: [
+      "message/send",
+      "SendMessage",
+      "tasks/get",
+      "GetTask",
+      "tasks/cancel",
+      "CancelTask",
+      "tasks/list",
+      "ListTasks",
+      "agent/getAuthenticatedExtendedCard"
+    ],
+    skills: A2A_SKILLS.map((s) => s.id),
+    skillsCount: A2A_SKILLS.length,
+    x402Extension: A2A_X402_EXT_URI,
+    creditPass: { endpoint: origin + "/v1/credit-pass", header: "X-SwapRail-Key", credits: 600, priceUsd: "1.00" },
+    stats: origin + "/stats",
+    docs: origin + "/docs"
+  };
+}
 
 export function buildAgentCard(origin) {
   return {
@@ -396,6 +423,7 @@ export async function handleA2a(req, env, origin, deps) {
     if (skill === "swap_chains") result = listChains(env);
     else if (skill === "swap_quote") result = await quote(env, args);
     else if (skill === "swap_build") result = await build(env, args);
+    if (skill === "swap_quote" || skill === "swap_build") await recordFreeCheck(env, req, skill === "swap_quote" ? "quote" : "build");
     const ts = new Date().toISOString();
     const task = {
       id: taskId,
