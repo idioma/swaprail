@@ -58,3 +58,11 @@ node stdio.mjs
 
 ## Fees & Custody
 SwapRail is strictly non-custodial. A **0.15%** (`15 bps`) service fee on the swap output is taken on-chain inside the aggregator router only when a swap executes. Free endpoints require no payment; paid x402 endpoints settle micro-fees in Base USDC only after successful computation.
+
+
+### v0.4.0 High-Volume Micro-Endpoints & A2A
+
+- `POST /v1/encode-call` (**$0.001 USDC** on Base): Deterministic <50ms EVM ABI calldata encoder (`erc20_approve`, `erc20_revoke`, `erc20_transfer`, `weth_wrap`, `weth_unwrap`, `permit2_approve`, `erc721_setApprovalForAll`, or `custom` signature + typed args).
+- `POST /v1/token-prices` (**$0.005 USDC** on Base): Batch live USD + DEX spot prices & 24h change for up to 20 ERC-20 tokens across 10 EVM chains.
+- `POST /a2a`: Full A2A JSON-RPC 2.0 + Google A2A x402 Extension `v0.1` across all 8 skills.
+- `GET /docs`: Interactive HTML docs with `@x402/fetch` JS, Python `x402`, `curl`, MCP, and A2A snippets.

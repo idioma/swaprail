@@ -1,6 +1,10 @@
 // SwapRail: best-price token swaps & x402 DeFi endpoints for AI agents and people, via KyberSwap aggregator.
 // Non-custodial: returns calldata, the user signs. Fee: FEE_BPS of output, paid on-chain to FEE_RECEIVER inside the swap tx.
-export const VERSION = "0.3.0";
+import { encodeCall, validateEncodeCallInput, ENCODE_OPS } from "./abi.js";
+import { handleA2a, buildAgentCard } from "./a2a.js";
+import { buildDocsHtml } from "./docs.js";
+
+export const VERSION = "0.4.0";
 export const TXGUARD_BASE = "https://txguard.aiutino-sfida.workers.dev";
 export const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 export const FACILITATOR = "https://facilitator.payai.network";
@@ -318,6 +322,143 @@ export async function tokenPrice(env, p) {
   };
 }
 
+export function normTokenPricesInput(p) {
+  if (!p || typeof p !== "object") throw new BadInput("request body is required");
+  const defaultChain = String(p.chain || "base").toLowerCase();
+  if (!CHAINS[defaultChain]) throw new BadInput("unsupported chain; use one of " + Object.keys(CHAINS).join(","));
+  let raw = p.tokens;
+  if (typeof raw === "string") raw = raw.split(",").map((s) => s.trim()).filter(Boolean);
+  if (!Array.isArray(raw) || raw.length === 0) throw new BadInput("tokens must be a non-empty array (1-20 items)");
+  if (raw.length > 20) throw new BadInput("maximum 20 tokens per batch request");
+
+  const items = raw.map((item, i) => {
+    let chain = defaultChain;
+    let tok;
+    if (typeof item === "string") {
+      if (item.includes(":")) {
+        const [c, t] = item.split(":");
+        chain = String(c || defaultChain).toLowerCase();
+        tok = t;
+      } else {
+        tok = item;
+      }
+    } else if (item && typeof item === "object") {
+      chain = String(item.chain || defaultChain).toLowerCase();
+      tok = item.token || item.address;
+    } else {
+      throw new BadInput("tokens[" + i + "] must be a 0x address, 'native', or { chain, token }");
+    }
+    if (!CHAINS[chain]) throw new BadInput("tokens[" + i + "]: unsupported chain " + chain);
+    if (String(tok).toUpperCase() === "ETH" || String(tok).toLowerCase() === "native") tok = NATIVE;
+    if (!isAddr(tok)) throw new BadInput("tokens[" + i + "]: token must be a 0x address or 'native'");
+    return { chain, chainId: CHAINS[chain], token: tok };
+  });
+
+  const includeDex = p.includeDex === undefined ? true : !(p.includeDex === false || p.includeDex === "false" || p.includeDex === "0");
+  return { items, includeDex };
+}
+
+async function fetchJsonTimeout(url, timeoutMs = 1500, headers = {}) {
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), timeoutMs);
+  try {
+    const r = await fetch(url, { signal: ac.signal, headers });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+async function fetchDexSpotFast(chain, token, decimals, timeoutMs = 1500) {
+  const meta = CHAIN_META[chain];
+  if (token.toLowerCase() === meta.usdc.toLowerCase()) {
+    return { dexSpotUsd: 1, liquidityStatus: "DEEP", priceImpactPct: 0 };
+  }
+  const dec = Number.isFinite(decimals) && decimals >= 0 && decimals <= 18 ? decimals : 18;
+  const probeUnit = dec >= 6 ? (10n ** BigInt(dec)).toString() : "1000000";
+  const u = new URL(`${KS}/${chain}/api/v1/routes`);
+  u.searchParams.set("tokenIn", token);
+  u.searchParams.set("tokenOut", meta.usdc);
+  u.searchParams.set("amountIn", probeUnit);
+  const j = await fetchJsonTimeout(u.toString(), timeoutMs, { "x-client-id": "swaprail" });
+  const rs = j?.code === 0 ? j?.data?.routeSummary : null;
+  if (!rs) return null;
+  const outUsd = Number(rs.amountOutUsd);
+  const inUsd = Number(rs.amountInUsd);
+  const rawOut = Number(rs.amountOut);
+  const dexSpotUsd = Number.isFinite(outUsd) && outUsd > 0
+    ? roundNum(outUsd, 6)
+    : (Number.isFinite(rawOut) && rawOut > 0 ? roundNum(rawOut / (10 ** meta.usdcDecimals), 6) : null);
+  const impact = calcImpact(inUsd, outUsd);
+  const guidance = slippageGuidance(impact);
+  return { dexSpotUsd, liquidityStatus: guidance.liquidityStatus, priceImpactPct: impact };
+}
+
+export async function tokenPrices(env, p) {
+  const started = Date.now();
+  const { items, includeDex } = normTokenPricesInput(p);
+
+  const keyEntries = items.map((it) => {
+    const meta = CHAIN_META[it.chain];
+    const addr = it.token.toLowerCase() === NATIVE.toLowerCase() ? meta.wrappedNative : it.token;
+    return { it, key: `${meta.llama}:${addr}` };
+  });
+  const uniqueKeys = [...new Set(keyEntries.map((e) => e.key))];
+  const keyParam = uniqueKeys.map((k) => encodeURIComponent(k)).join(",");
+
+  const [llamaPrices, llamaPct] = await Promise.all([
+    fetchJsonTimeout(`https://coins.llama.fi/prices/current/${keyParam}`, 1500),
+    fetchJsonTimeout(`https://coins.llama.fi/percentage/${keyParam}`, 1500)
+  ]);
+
+  const coinsMap = llamaPrices?.coins || {};
+  const pctMap = llamaPct?.coins || {};
+
+  const dexResults = includeDex
+    ? await Promise.all(keyEntries.map(({ it, key }) => {
+        const c = coinsMap[key];
+        const dec = c?.decimals ?? (it.token.toLowerCase() === NATIVE.toLowerCase() ? 18 : 18);
+        return fetchDexSpotFast(it.chain, it.token, dec, 1500);
+      }))
+    : keyEntries.map(() => null);
+
+  const results = keyEntries.map(({ it, key }, i) => {
+    const c = coinsMap[key] || null;
+    const pctRaw = pctMap[key];
+    const dex = dexResults[i] || null;
+    const priceUsd = c?.price !== undefined ? roundNum(Number(c.price), 6) : (dex?.dexSpotUsd ?? null);
+    const sources = [];
+    if (c) sources.push("defillama");
+    if (dex) sources.push("kyberswap-dex");
+    return {
+      chain: it.chain,
+      chainId: it.chainId,
+      token: it.token,
+      symbol: c?.symbol || (it.token.toLowerCase() === NATIVE.toLowerCase() ? CHAIN_META[it.chain].nativeSymbol : null),
+      decimals: c?.decimals ?? (it.token.toLowerCase() === NATIVE.toLowerCase() ? 18 : null),
+      priceUsd,
+      change24hPct: Number.isFinite(Number(pctRaw)) ? roundNum(Number(pctRaw), 4) : null,
+      dexSpotUsd: dex?.dexSpotUsd ?? null,
+      liquidityStatus: dex?.liquidityStatus ?? "UNKNOWN",
+      priceImpactPct: dex?.priceImpactPct ?? null,
+      confidence: c?.confidence ?? null,
+      sources
+    };
+  });
+
+  return {
+    kind: "token-prices",
+    count: results.length,
+    pricedCount: results.filter((r) => r.priceUsd !== null).length,
+    latencyMs: Date.now() - started,
+    results,
+    timestamp: new Date().toISOString()
+  };
+}
+
 export async function proQuote(env, p) {
   const q = norm(p);
   const targetToken = q.tokenOut.toLowerCase() !== NATIVE.toLowerCase() ? q.tokenOut : (q.tokenIn.toLowerCase() !== NATIVE.toLowerCase() ? q.tokenIn : null);
@@ -454,6 +595,54 @@ export async function safeBuild(env, p) {
 
 // ---------- x402 v2 Payment Engine ----------
 export const X402_RES = {
+  encodeCall: {
+    key: "encodeCall",
+    path: "/v1/encode-call",
+    price: "1000",
+    priceUsd: "0.001",
+    priceLabel: "$0.001 USDC on Base",
+    descr: "Deterministic <50ms EVM ABI calldata encoder for DeFi ops (ERC-20 approve/revoke/transfer, WETH wrap/unwrap, Permit2, ERC-721, custom).",
+    tags: ["defi", "evm", "abi", "calldata", "encode"],
+    schema: {
+      type: "object",
+      required: ["op"],
+      properties: {
+        chain: { type: "string", default: "base" },
+        op: { type: "string" },
+        token: { type: "string" },
+        spender: { type: "string" },
+        amount: { type: "string" },
+        signature: { type: "string" },
+        args: { type: "array" }
+      }
+    },
+    example: { chain: "base", op: "erc20_revoke", token: USDC_BASE, spender: "0x6131B5fae19EA4f9D964eAc0408E4408b66337b5" },
+    outputExample: { kind: "encode-call", chain: "base", op: "erc20_revoke", selector: "0x095ea7b3", to: USDC_BASE, value: "0" },
+    validate: (b) => validateEncodeCallInput(b),
+    run: (b) => encodeCall(b)
+  },
+  tokenPrices: {
+    key: "tokenPrices",
+    path: "/v1/token-prices",
+    price: "5000",
+    priceUsd: "0.005",
+    priceLabel: "$0.005 USDC on Base",
+    descr: "Batch live USD + DEX spot prices, 24h change & liquidity status for up to 20 ERC-20 tokens across 10 EVM chains in one fast parallel call.",
+    tags: ["defi", "prices", "batch", "dex", "evm"],
+    schema: {
+      type: "object",
+      required: ["tokens"],
+      properties: {
+        chain: { type: "string", default: "base" },
+        tokens: { type: "array" },
+        includeDex: { type: "boolean", default: true }
+      }
+    },
+    example: { chain: "base", tokens: ["native", USDC_BASE] },
+    outputExample: { kind: "token-prices", count: 2, pricedCount: 2, results: [{ chain: "base", symbol: "ETH", priceUsd: 3420.15, change24hPct: 1.42 }] },
+    validate: (b) => normTokenPricesInput(b),
+    run: (b, env) => tokenPrices(env, b)
+  },
   tokenPrice: {
     key: "tokenPrice",
     path: "/v1/token-price",
@@ -528,7 +717,7 @@ export const X402_RES = {
   }
 };
 
-const ALL_X402 = [X402_RES.tokenPrice, X402_RES.proQuote, X402_RES.safeBuild];
+const ALL_X402 = [X402_RES.encodeCall, X402_RES.tokenPrice, X402_RES.tokenPrices, X402_RES.proQuote, X402_RES.safeBuild];
 
 function compactSchema(s, depth = 0) {
   if (!s || typeof s !== "object") return s;
@@ -843,6 +1032,33 @@ export function buildOpenApi(origin) {
           responses: { "200": { description: "Unsigned tx, approval info, and TxGuard preflight payload" }, "400": { description: "Validation or build error" } }
         }
       },
+      "/v1/encode-call": {
+        post: {
+          operationId: "encodeCall",
+          summary: "Deterministic <50ms EVM ABI calldata encoder for DeFi operations ($0.001 USDC via x402)",
+          "x-payment-info": xpay("0.001000"),
+          requestBody: { required: true, content: { "application/json": { schema: X402_RES.encodeCall.schema, example: X402_RES.encodeCall.example } } },
+          responses: { "200": { description: "Encoded unsigned calldata + selector + safety hint" }, "402": { description: "x402 Payment Required ($0.001 USDC on Base)" } }
+        }
+      },
+      "/v1/token-prices": {
+        post: {
+          operationId: "tokenPrices",
+          summary: "Batch live USD + DEX spot prices & 24h change for up to 20 ERC-20 tokens ($0.005 USDC via x402)",
+          "x-payment-info": xpay("0.005000"),
+          requestBody: { required: true, content: { "application/json": { schema: X402_RES.tokenPrices.schema, example: X402_RES.tokenPrices.example } } },
+          responses: { "200": { description: "Batch token prices and liquidity status" }, "402": { description: "x402 Payment Required ($0.005 USDC on Base)" } }
+        }
+      },
+      "/a2a": {
+        post: {
+          operationId: "a2aJsonRpc",
+          summary: "A2A JSON-RPC 2.0 + Google A2A x402 Extension v0.1 endpoint (8 skills)",
+          requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["jsonrpc", "method"], properties: { jsonrpc: { type: "string", const: "2.0" }, id: {}, method: { type: "string" }, params: { type: "object" } } } } } },
+          responses: { "200": { description: "A2A Task JSON-RPC response" } }
+        }
+      },
+      "/docs": { get: { operationId: "docs", summary: "Interactive HTML API, x402, MCP & A2A documentation", responses: { "200": { description: "HTML docs" } } } },
       "/v1/token-price": {
         post: {
           operationId: "tokenPrice",
@@ -895,13 +1111,15 @@ export function buildApisJson(origin) {
     apis: [
       {
         name: "SwapRail DEX Aggregator & x402 API",
-        description: "Quote and build unsigned best-price EVM token swap transactions across 10 chains, plus 3 micro-priced x402 v2 endpoints (/v1/token-price, /v1/pro-quote, /v1/safe-build) with live TxGuard safety checks.",
+        description: "Quote and build unsigned best-price EVM token swap transactions across 10 chains, plus 5 micro-priced x402 v2 endpoints (/v1/encode-call, /v1/token-price, /v1/token-prices, /v1/pro-quote, /v1/safe-build) and A2A v0.1 with live TxGuard safety checks.",
         humanURL: origin,
         baseURL: origin,
         version: VERSION,
         tags: ["defi", "swap", "x402", "mcp", "evm"],
         properties: [
+          { type: "Documentation", url: origin + "/docs" },
           { type: "OpenAPI", url: origin + "/openapi.json" },
+          { type: "A2AEndpoint", url: origin + "/a2a" },
           { type: "Pricing", url: origin + "/.well-known/x402.json" },
           { type: "MCP", url: origin + "/mcp" },
           { type: "MCPServerCard", url: origin + "/.well-known/mcp/server-card.json" },
@@ -956,6 +1174,43 @@ export const TOOLS = [
     name: "swap_chains",
     description: "List all 10 supported EVM chains (chainId, native symbol, canonical USDC), service fee bps, and x402 discovery.",
     inputSchema: { type: "object", properties: {} }
+  },
+  {
+    name: "swap_encode_call",
+    description: "Paid x402 ($0.001 USDC on Base): Deterministic <50ms EVM ABI calldata encoder for erc20_approve, erc20_revoke, erc20_transfer, weth_wrap, weth_unwrap, permit2_approve, erc721_setApprovalForAll, or custom signature + args. Pass x402_payment (or omit for x402 requirements).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        chain: { type: "string", default: "base", enum: Object.keys(CHAINS) },
+        op: { type: "string", enum: ENCODE_OPS },
+        token: { type: "string", description: "target token/contract 0x address" },
+        spender: { type: "string", description: "spender/operator 0x address" },
+        recipient: { type: "string", description: "recipient 0x address (for erc20_transfer)" },
+        amount: { type: "string", description: "amount in base units or 'max'" },
+        expiration: { type: "string", description: "unix timestamp or 'max' (for permit2_approve)" },
+        approved: { type: "boolean", description: "true/false (for erc721_setApprovalForAll)" },
+        signature: { type: "string", description: "custom Solidity function signature e.g. transfer(address,uint256)" },
+        args: { type: "array", description: "typed arguments for custom signature" },
+        to: { type: "string", description: "target contract 0x address for custom call" },
+        value: { type: "string", description: "optional native wei value for custom call" },
+        x402_payment: { description: "Base64/JSON string or PaymentPayload object for x402 ($0.001 USDC on Base)" }
+      },
+      required: ["op"]
+    }
+  },
+  {
+    name: "swap_token_prices",
+    description: "Paid x402 ($0.005 USDC on Base): Batch live USD + DEX spot prices & 24h change for up to 20 ERC-20 tokens across 10 EVM chains in one fast parallel call. Pass x402_payment (or omit for x402 requirements).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        chain: { type: "string", default: "base", enum: Object.keys(CHAINS) },
+        tokens: { type: "array", description: "1-20 tokens: 0x addresses, 'native', 'chain:0x...', or { chain, token }" },
+        includeDex: { type: "boolean", default: true, description: "include parallel KyberSwap DEX spot price & liquidity" },
+        x402_payment: { description: "Base64/JSON string or PaymentPayload object for x402 ($0.005 USDC on Base)" }
+      },
+      required: ["tokens"]
+    }
   },
   {
     name: "swap_token_price",
@@ -1030,6 +1285,8 @@ async function mcp(env, req, origin) {
     try {
       const name = m.params?.name;
       const args = m.params?.arguments || {};
+      if (name === "swap_encode_call") return await mcpPaidCall(env, origin, args, X402_RES.encodeCall, ok);
+      if (name === "swap_token_prices") return await mcpPaidCall(env, origin, args, X402_RES.tokenPrices, ok);
       if (name === "swap_token_price") return await mcpPaidCall(env, origin, args, X402_RES.tokenPrice, ok);
       if (name === "swap_pro_quote") return await mcpPaidCall(env, origin, args, X402_RES.proQuote, ok);
       if (name === "swap_safe_build") return await mcpPaidCall(env, origin, args, X402_RES.safeBuild, ok);
@@ -1066,8 +1323,24 @@ export default {
       if (url.pathname === "/v1/build") return J(await build(env, await readBodyOrQuery(req, url)));
       if (url.pathname === "/v1/chains") return J(listChains(env));
       if (url.pathname === "/v1/pricing") return J(buildPricingCatalog(env, origin));
-      if (url.pathname === "/v1/token-price" || url.pathname === "/v1/pro-quote" || url.pathname === "/v1/safe-build") {
-        const R = url.pathname === "/v1/token-price" ? X402_RES.tokenPrice : (url.pathname === "/v1/pro-quote" ? X402_RES.proQuote : X402_RES.safeBuild);
+      if (url.pathname === "/a2a" && req.method === "POST") {
+        return await handleA2a(req, env, origin, { J, X402_RES, handlePaid, quote, build, listChains });
+      }
+      if (url.pathname === "/docs") {
+        return H(buildDocsHtml(env, origin, ALL_X402, payToOf(env)));
+      }
+      if (url.pathname === "/.well-known/agent-card.json" || url.pathname === "/.well-known/agent.json") {
+        return J(buildAgentCard(origin));
+      }
+      const paidByPath = {
+        "/v1/encode-call": X402_RES.encodeCall,
+        "/v1/token-price": X402_RES.tokenPrice,
+        "/v1/token-prices": X402_RES.tokenPrices,
+        "/v1/pro-quote": X402_RES.proQuote,
+        "/v1/safe-build": X402_RES.safeBuild
+      };
+      if (paidByPath[url.pathname]) {
+        const R = paidByPath[url.pathname];
         const sig2 = req.headers.get("payment-signature");
         const sig1 = req.headers.get("x-payment");
         if (!sig2 && !sig1) return paymentRequired(env, origin, "PAYMENT-SIGNATURE header is required", R);
@@ -1089,7 +1362,9 @@ export default {
         feeBps: Number(env.FEE_BPS), feeReceiver: env.FEE_RECEIVER,
         payTo: payToOf(env),
         engine: "KyberSwap aggregator", custody: "none",
+        docs: origin + "/docs",
         mcp: origin + "/mcp",
+        a2a: origin + "/a2a",
         openapi: origin + "/openapi.json",
         apisJson: origin + "/apis.json",
         llmsTxt: origin + "/llms.txt",
@@ -1111,9 +1386,7 @@ export default {
       });
       if (url.pathname === "/openapi.json") return J(buildOpenApi(origin));
       if (url.pathname === "/apis.json" || url.pathname === "/.well-known/apis.json") return J(buildApisJson(origin));
-      if (url.pathname === "/.well-known/agent.json") {
-        return env.ASSETS.fetch(new Request(origin + "/.well-known/agent-card.json", req));
-      }
+
     } catch (e) {
       return J({ error: String(e.message || e) }, 400);
     }
