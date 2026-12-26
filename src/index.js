@@ -806,6 +806,7 @@ export function buildOpenApi(origin) {
       title: "SwapRail API",
       version: VERSION,
       description: "Non-custodial best-price token swaps and x402 v2 DeFi intelligence across 10 EVM chains for AI agents and people. Powered by KyberSwap aggregator + live TxGuard pre-sign safety.",
+      contact: { name: "SwapRail", email: "9yzaksc2@mail.grokbot.com", url: "https://swaprail.aiutino-sfida.workers.dev" },
       license: { name: "MIT", url: "https://github.com/idioma/swaprail/blob/main/LICENSE" }
     },
     servers: [{ url: origin, description: "Production Cloudflare Worker" }],
