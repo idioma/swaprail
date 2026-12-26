@@ -3,7 +3,7 @@
   "name": "dev.workers.aiutino-sfida.swaprail/swaprail",
   "title": "SwapRail",
   "description": "Non-custodial EVM swaps & x402 v2 DeFi API on 10 chains with live TxGuard safety. No API key.",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "websiteUrl": "https://swaprail.aiutino-sfida.workers.dev",
   "remotes": [
     {

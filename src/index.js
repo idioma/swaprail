@@ -4,7 +4,7 @@ import { encodeCall, validateEncodeCallInput, ENCODE_OPS } from "./abi.js";
 import { handleA2a, buildAgentCard } from "./a2a.js";
 import { buildDocsHtml } from "./docs.js";
 
-export const VERSION = "0.5.0";
+export const VERSION = "0.5.1";
 export const TXGUARD_BASE = "https://txguard.aiutino-sfida.workers.dev";
 export const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 export const FACILITATOR = "https://facilitator.payai.network";
@@ -110,7 +110,137 @@ function normTokenPriceInput(p) {
   return { chain, token, quoteToken, amount, isUsdc };
 }
 
-async function route(env, q, { includeFee = true } = {}) {
+// KyberSwap's aggregator API has no Scroll / zkSync Era deployment (every slug returns HTTP 404).
+// Those two chains are routed through the public LI.FI quote API instead (unsigned tx from the LI.FI diamond).
+export const LIFI_CHAINS = new Set(["scroll", "zksync"]);
+const LIFI = "https://li.quest/v1/quote";
+const ZERO = "0x0000000000000000000000000000000000000000";
+const QUOTE_PLACEHOLDER_SENDER = "0x000000000000000000000000000000000000dEaD";
+
+function hexToDec(v) {
+  if (v === undefined || v === null || v === "") return "0";
+  try { return BigInt(v).toString(); } catch { return String(v); }
+}
+
+// Primary fallback for scroll / zksync: SushiSwap's public aggregator API (no key). LI.FI is kept as a
+// secondary fallback because its anonymous quota is small and shared Cloudflare egress IPs can exhaust it.
+const SUSHI = "https://api.sushi.com";
+
+async function sushiRoute(q, { sender, slippageBps } = {}) {
+  const chainId = CHAINS[q.chain];
+  const slip = Number.isFinite(slippageBps) && slippageBps > 0 ? slippageBps : 50;
+  const u = new URL(SUSHI + "/swap/v7/" + chainId);
+  u.searchParams.set("tokenIn", q.tokenIn);
+  u.searchParams.set("tokenOut", q.tokenOut);
+  u.searchParams.set("amount", q.amountIn);
+  u.searchParams.set("maxSlippage", String(slip / 10000));
+  u.searchParams.set("sender", isAddr(sender) ? sender : QUOTE_PLACEHOLDER_SENDER);
+  const r = await kfetch(u.toString(), { headers: { accept: "application/json", "user-agent": "swaprail/" + VERSION } });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j || j.status !== "Success" || !j.tx || !j.tx.to || !j.tx.data || !j.assumedAmountOut) {
+    throw new Error("no route: sushi " + ((j && (j.status || j.message)) || r.status));
+  }
+  const meta = CHAIN_META[q.chain];
+  const [inLlama, outLlama] = await Promise.all([
+    fetchDefiLlamaPrice(q.chain, q.tokenIn),
+    fetchDefiLlamaPrice(q.chain, q.tokenOut)
+  ]);
+  const inDec = q.tokenIn.toLowerCase() === NATIVE.toLowerCase() ? 18 : (inLlama?.decimals ?? (q.tokenIn.toLowerCase() === meta.usdc.toLowerCase() ? meta.usdcDecimals : 18));
+  const outDec = q.tokenOut.toLowerCase() === NATIVE.toLowerCase() ? 18 : (outLlama?.decimals ?? (q.tokenOut.toLowerCase() === meta.usdc.toLowerCase() ? meta.usdcDecimals : 18));
+  const inUsd = inLlama ? roundNum((Number(q.amountIn) / 10 ** inDec) * inLlama.priceUsd, 6) : undefined;
+  const outUsd = outLlama ? roundNum((Number(j.assumedAmountOut) / 10 ** outDec) * outLlama.priceUsd, 6) : undefined;
+  const native = q.tokenIn.toLowerCase() === NATIVE.toLowerCase();
+  return {
+    engine: "sushi",
+    routerAddress: j.tx.to,
+    approvalAddress: j.tx.to,
+    priceImpactPct: Number.isFinite(Number(j.priceImpact)) ? roundNum(Number(j.priceImpact) * 100, 3) : null,
+    tx: { to: j.tx.to, data: j.tx.data, value: j.tx.value !== undefined ? String(j.tx.value) : (native ? String(q.amountIn) : "0") },
+    routeSummary: {
+      tokenIn: q.tokenIn,
+      tokenOut: q.tokenOut,
+      amountIn: String(j.amountIn || q.amountIn),
+      amountOut: String(j.assumedAmountOut),
+      amountInUsd: inUsd === undefined ? undefined : String(inUsd),
+      amountOutUsd: outUsd === undefined ? undefined : String(outUsd),
+      gasUsd: undefined
+    }
+  };
+}
+
+async function fallbackRoute(q, opts = {}) {
+  try {
+    return await sushiRoute(q, opts);
+  } catch (e1) {
+    try {
+      return await lifiRoute(q, opts);
+    } catch (e2) {
+      throw new Error("no route on " + q.chain + " (KyberSwap unsupported; sushi: " + e1.message.replace(/^no route: /, "") + "; lifi: " + e2.message.replace(/^no route: /, "") + ")");
+    }
+  }
+}
+
+async function lifiRoute(q, { sender, slippageBps } = {}) {
+  const chainId = CHAINS[q.chain];
+  const lifiTok = (t) => (t.toLowerCase() === NATIVE.toLowerCase() ? ZERO : t);
+  const u = new URL(LIFI);
+  u.searchParams.set("fromChain", String(chainId));
+  u.searchParams.set("toChain", String(chainId));
+  u.searchParams.set("fromToken", lifiTok(q.tokenIn));
+  u.searchParams.set("toToken", lifiTok(q.tokenOut));
+  u.searchParams.set("fromAmount", q.amountIn);
+  u.searchParams.set("fromAddress", isAddr(sender) ? sender : QUOTE_PLACEHOLDER_SENDER);
+  if (Number.isFinite(slippageBps) && slippageBps > 0) u.searchParams.set("slippage", String(slippageBps / 10000));
+  const r = await kfetch(u.toString(), { headers: { accept: "application/json", "user-agent": "swaprail/" + VERSION } });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j || !j.estimate || !j.transactionRequest) {
+    throw new Error("no route: " + ((j && (j.message || j.code)) || r.status));
+  }
+  const e = j.estimate;
+  const tx = j.transactionRequest;
+  const gasUsd = Array.isArray(e.gasCosts) ? e.gasCosts.reduce((a, g) => a + (Number(g.amountUSD) || 0), 0) : null;
+  const lifiFeeUsd = Array.isArray(e.feeCosts) ? e.feeCosts.reduce((a, f) => a + (Number(f.amountUSD) || 0), 0) : null;
+  return {
+    engine: "lifi",
+    lifiTool: j.tool || null,
+    routerAddress: tx.to,
+    approvalAddress: e.approvalAddress || tx.to,
+    lifiFeeUsd: lifiFeeUsd === null ? null : roundNum(lifiFeeUsd, 6),
+    tx: { to: tx.to, data: tx.data, value: hexToDec(tx.value) },
+    routeSummary: {
+      tokenIn: q.tokenIn,
+      tokenOut: q.tokenOut,
+      amountIn: String(e.fromAmount || q.amountIn),
+      amountOut: String(e.toAmount),
+      amountInUsd: e.fromAmountUSD,
+      amountOutUsd: e.toAmountUSD,
+      gasUsd: gasUsd === null ? undefined : String(roundNum(gasUsd, 6))
+    }
+  };
+}
+
+// Engine / fee disclosure. KyberSwap routes carry the SwapRail FEE_BPS fee on-chain; LI.FI fallback routes
+// (scroll, zksync) carry LI.FI's own fixed fee instead and no SwapRail fee.
+function engineInfo(d, env) {
+  if (d && d.engine === "lifi") {
+    return {
+      engine: "LI.FI" + (d.lifiTool ? " (" + d.lifiTool + ")" : ""),
+      feeBps: 0,
+      feeNote: "Scroll and zkSync Era are routed via LI.FI because KyberSwap does not support them. No SwapRail fee is charged on these chains; LI.FI applies its own fixed fee (about 0.25%)" + (d.lifiFeeUsd !== null && d.lifiFeeUsd !== undefined ? ", ~$" + d.lifiFeeUsd + " on this route" : "") + ". amountOut is net of LI.FI fees."
+    };
+  }
+  if (d && d.engine === "sushi") {
+    return {
+      engine: "SushiSwap aggregator",
+      feeBps: 0,
+      feeNote: "Scroll and zkSync Era are routed via the SushiSwap aggregator because KyberSwap does not support them. No SwapRail fee is charged on these chains. USD values are DeFiLlama estimates."
+    };
+  }
+  return { engine: "KyberSwap aggregator" };
+}
+
+async function route(env, q, { includeFee = true, sender, slippageBps } = {}) {
+  if (LIFI_CHAINS.has(q.chain)) return fallbackRoute(q, { sender, slippageBps });
   const u = new URL(KS + "/" + q.chain + "/api/v1/routes");
   const params = { tokenIn: q.tokenIn, tokenOut: q.tokenOut, amountIn: q.amountIn, gasInclude: "true" };
   if (includeFee) {
@@ -203,6 +333,7 @@ export async function quote(env, p) {
     feeBps: Number(env.FEE_BPS),
     feeNote: "amountOut is net of the " + env.FEE_BPS + " bps service fee",
     router: d.routerAddress,
+    ...engineInfo(d, env),
     safety: {
       provider: "TxGuard",
       tokenCheck: "POST " + TXGUARD_BASE + "/v1/token-check",
@@ -233,26 +364,35 @@ export async function build(env, p) {
   if (!isAddr(p.sender)) throw new BadInput("sender (the wallet that will sign) is required");
   const recipient = isAddr(p.recipient) ? p.recipient : p.sender;
   const slip = Math.min(Math.max(parseInt(p.slippageBps ?? 50, 10) || 50, 1), 2000);
-  const d = await route(env, q);
+  const d = await route(env, q, { sender: p.sender, slippageBps: slip });
+  let j;
+  if ((d.engine === "lifi" || d.engine === "sushi")) {
+    j = { data: { routerAddress: d.tx.to, data: d.tx.data, amountIn: d.routeSummary.amountIn, amountOut: d.routeSummary.amountOut, amountOutUsd: d.routeSummary.amountOutUsd, spender: d.approvalAddress } };
+  } else {
   const r = await kfetch(KS + "/" + q.chain + "/api/v1/route/build", {
     method: "POST",
     headers: { "content-type": "application/json", "x-client-id": env.CLIENT_ID || "swaprail", "user-agent": "swaprail/" + VERSION, "accept": "application/json" },
     body: JSON.stringify({ routeSummary: d.routeSummary, sender: p.sender, recipient, slippageTolerance: slip, source: env.CLIENT_ID || "swaprail", enableGasEstimation: false })
   });
-  const j = await r.json();
+  j = await r.json();
   if (j.code !== 0 || !j.data) throw new Error("build failed: " + (j.message || r.status));
+  }
   const native = q.tokenIn.toLowerCase() === NATIVE.toLowerCase();
-  const tx = { from: p.sender, to: j.data.routerAddress, data: j.data.data, value: native ? q.amountIn : "0" };
+  const tx = (d.engine === "lifi" || d.engine === "sushi")
+    ? { from: p.sender, to: d.tx.to, data: d.tx.data, value: native ? d.tx.value : "0" }
+    : { from: p.sender, to: j.data.routerAddress, data: j.data.data, value: native ? q.amountIn : "0" };
+  const spender = (d.engine === "lifi" || d.engine === "sushi") ? d.approvalAddress : j.data.routerAddress;
   const out = {
     chain: q.chain,
     chainId: CHAINS[q.chain],
     tx,
-    approval: native ? null : { token: q.tokenIn, spender: j.data.routerAddress, amount: q.amountIn, note: "ERC-20 approve(spender, amount) must be confirmed before sending tx" },
+    approval: native ? null : { token: q.tokenIn, spender, amount: q.amountIn, note: "ERC-20 approve(spender, amount) must be confirmed before sending tx" },
     amountIn: j.data.amountIn,
     amountOut: j.data.amountOut,
     amountOutUsd: j.data.amountOutUsd,
     slippageBps: slip,
     feeBps: Number(env.FEE_BPS),
+    ...engineInfo(d, env),
     note: "Unsigned transaction. SwapRail never holds funds. Sign and send it from 'sender'. Quote valid for ~1 minute.",
     preflight: {
       provider: "TxGuard",
@@ -494,6 +634,7 @@ export async function proQuote(env, p) {
     feeBps: Number(env.FEE_BPS),
     feeNote: "amountOut is net of the " + env.FEE_BPS + " bps service fee",
     router: d.routerAddress,
+    ...engineInfo(d, env),
     safetyVerdict: verdict,
     txguard: {
       checkedToken: targetToken,
@@ -519,16 +660,24 @@ export async function safeBuild(env, p) {
   if (!isAddr(p?.sender)) throw new BadInput("sender (the wallet that will sign) is required");
   const recipient = isAddr(p.recipient) ? p.recipient : p.sender;
   const slip = Math.min(Math.max(parseInt(p.slippageBps ?? 50, 10) || 50, 1), 2000);
-  const d = await route(env, q, { includeFee: true });
+  const d = await route(env, q, { includeFee: true, sender: p.sender, slippageBps: slip });
+  let j;
+  if ((d.engine === "lifi" || d.engine === "sushi")) {
+    j = { data: { routerAddress: d.tx.to, data: d.tx.data, amountIn: d.routeSummary.amountIn, amountOut: d.routeSummary.amountOut, amountOutUsd: d.routeSummary.amountOutUsd } };
+  } else {
   const r = await kfetch(KS + "/" + q.chain + "/api/v1/route/build", {
     method: "POST",
     headers: { "content-type": "application/json", "x-client-id": env.CLIENT_ID || "swaprail", "user-agent": "swaprail/" + VERSION, "accept": "application/json" },
     body: JSON.stringify({ routeSummary: d.routeSummary, sender: p.sender, recipient, slippageTolerance: slip, source: env.CLIENT_ID || "swaprail", enableGasEstimation: false })
   });
-  const j = await r.json();
+  j = await r.json();
   if (j.code !== 0 || !j.data) throw new Error("build failed: " + (j.message || r.status));
+  }
   const native = q.tokenIn.toLowerCase() === NATIVE.toLowerCase();
-  const tx = { from: p.sender, to: j.data.routerAddress, data: j.data.data, value: native ? q.amountIn : "0" };
+  const tx = (d.engine === "lifi" || d.engine === "sushi")
+    ? { from: p.sender, to: d.tx.to, data: d.tx.data, value: native ? d.tx.value : "0" }
+    : { from: p.sender, to: j.data.routerAddress, data: j.data.data, value: native ? q.amountIn : "0" };
+  const sbSpender = (d.engine === "lifi" || d.engine === "sushi") ? d.approvalAddress : j.data.routerAddress;
   const targetToken = q.tokenOut.toLowerCase() !== NATIVE.toLowerCase() ? q.tokenOut : null;
   const [txCheck, tokenCheck] = await Promise.all([
     runTxGuard(env, "/v1/verdict", { chain: q.chain, from: tx.from, to: tx.to, data: tx.data, value: tx.value }),
@@ -555,7 +704,7 @@ export async function safeBuild(env, p) {
     txOmitted: isBlocked,
     ...(isBlocked ? { omittedReason: "TxGuard returned BLOCK verdict; unsignedTx omitted for wallet safety." } : {
       unsignedTx: tx,
-      approval: native ? null : { token: q.tokenIn, spender: j.data.routerAddress, amount: q.amountIn, note: "ERC-20 approve(spender, amount) must be confirmed before sending unsignedTx" }
+      approval: native ? null : { token: q.tokenIn, spender: sbSpender, amount: q.amountIn, note: "ERC-20 approve(spender, amount) must be confirmed before sending unsignedTx" }
     }),
     amountIn: j.data.amountIn,
     amountOut: j.data.amountOut,
@@ -566,6 +715,7 @@ export async function safeBuild(env, p) {
     slippageBps: slip,
     feeBps: Number(env.FEE_BPS),
     router: j.data.routerAddress,
+    ...engineInfo(d, env),
     txguard: {
       txSimulation: {
         ok: !!txCheck.ok,
@@ -1186,6 +1336,8 @@ export function listChains(env) {
     feeBps: Number(env.FEE_BPS),
     custody: "none",
     engine: "KyberSwap aggregator",
+    engines: { kyberswap: Object.keys(CHAINS).filter((c) => !LIFI_CHAINS.has(c)), fallback: [...LIFI_CHAINS] },
+    engineNote: "scroll and zksync are routed via the SushiSwap aggregator, with LI.FI as secondary fallback (KyberSwap has no deployment there); no SwapRail fee on those two chains.",
     x402: { enabled: true, version: 2, network: "eip155:8453", asset: USDC_BASE, discovery: "/.well-known/x402" }
   };
 }
