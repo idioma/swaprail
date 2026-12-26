@@ -1,11 +1,21 @@
 {
   "name": "swaprail-mcp",
-  "version": "0.1.2",
-  "description": "SwapRail MCP server: best-price non-custodial token swaps on 10 EVM chains (stdio and hosted Streamable HTTP).",
+  "version": "0.2.0",
+  "description": "SwapRail MCP server: best-price non-custodial token swaps on 10 EVM chains (stdio and hosted Streamable HTTP) with optional TxGuard pre-sign safety check.",
   "type": "module",
   "license": "MIT",
-  "bin": { "swaprail-mcp": "stdio.mjs" },
-  "scripts": { "start": "node stdio.mjs" },
-  "repository": { "type": "git", "url": "https://github.com/idioma/swaprail" },
-  "engines": { "node": ">=20" }
+  "bin": {
+    "swaprail-mcp": "stdio.mjs"
+  },
+  "scripts": {
+    "start": "node stdio.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/idioma/swaprail"
+  },
+  "engines": {
+    "node": ">=20"
+  }
 }

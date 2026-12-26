@@ -1,8 +1,11 @@
 # SwapRail
-> Non-custodial best-price token swaps on 10 EVM chains for AI agents and people. MCP server + REST. No account, no API key. 0.15% fee included in quotes, paid only when a swap executes.
+> Non-custodial best-price token swaps on 10 EVM chains for AI agents and people. MCP server + REST. No account, no API key. 0.15% fee included in quotes, paid only when a swap executes. Optional TxGuard pre-sign safety precheck.
 
-- MCP (streamable HTTP, JSON-RPC): https://swaprail.aiutino-sfida.workers.dev/mcp, tools swap_quote, swap_build
-- GET /v1/quote?chain=base&tokenIn=<addr|native>&tokenOut=<addr>&amountIn=<base units>
-- POST /v1/build {chain, tokenIn, tokenOut, amountIn, sender, recipient?, slippageBps?} -> {tx:{to,data,value}, approval, amountOut}
-- GET /v1/info
+- MCP (Streamable HTTP, JSON-RPC 2.0): https://swaprail.aiutino-sfida.workers.dev/mcp (tools: swap_quote, swap_build, swap_chains)
+- Claude Code CLI: claude mcp add --transport http swaprail https://swaprail.aiutino-sfida.workers.dev/mcp
+- GET /v1/quote?chain=base&tokenIn=<addr|native>&tokenOut=<addr>&amountIn=<base units>&precheck=true
+- POST /v1/build {chain, tokenIn, tokenOut, amountIn, sender, recipient?, slippageBps?, precheck?} -> {tx:{to,data,value}, approval, amountOut, preflight, precheck?}
+- GET /v1/chains | GET /v1/info | GET /health
+- Discovery: https://swaprail.aiutino-sfida.workers.dev/openapi.json | https://swaprail.aiutino-sfida.workers.dev/apis.json | https://swaprail.aiutino-sfida.workers.dev/skill.md | https://swaprail.aiutino-sfida.workers.dev/.well-known/agent-card.json
+- Companion Pre-Sign Firewall (TxGuard): https://txguard.aiutino-sfida.workers.dev/llms.txt
 Chains: base, arbitrum, ethereum, optimism, polygon, bsc, avalanche, linea, scroll, zksync. Engine: KyberSwap aggregator.

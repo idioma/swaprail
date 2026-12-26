@@ -1,1 +1,48 @@
-{"name":"SwapRail","description":"Non-custodial best-price token swaps on 10 EVM chains for AI agents. MCP + REST, no API key.","url":"https://swaprail.aiutino-sfida.workers.dev","version":"0.1.0","protocolVersion":"0.3.0","capabilities":{},"defaultInputModes":["application/json"],"defaultOutputModes":["application/json"],"skills":[{"id":"swap_quote","name":"swap_quote","description":"Best-price swap quote","tags":["swap","dex","quote"]},{"id":"swap_build","name":"swap_build","description":"Unsigned best-price swap transaction","tags":["swap","dex","transaction"]}]}
+{
+  "name": "SwapRail",
+  "description": "Non-custodial best-price token swaps on 10 EVM chains for AI agents. MCP + REST, no API key, optional TxGuard safety precheck.",
+  "url": "https://swaprail.aiutino-sfida.workers.dev",
+  "version": "0.2.0",
+  "protocolVersion": "0.3.0",
+  "capabilities": {},
+  "defaultInputModes": [
+    "application/json"
+  ],
+  "defaultOutputModes": [
+    "application/json"
+  ],
+  "skills": [
+    {
+      "id": "swap_quote",
+      "name": "swap_quote",
+      "description": "Best-price swap quote across 100+ DEXs with optional TxGuard token safety precheck",
+      "tags": [
+        "swap",
+        "dex",
+        "quote",
+        "defi"
+      ]
+    },
+    {
+      "id": "swap_build",
+      "name": "swap_build",
+      "description": "Unsigned best-price swap transaction + ERC-20 approval with optional TxGuard tx simulation precheck",
+      "tags": [
+        "swap",
+        "dex",
+        "transaction",
+        "defi"
+      ]
+    },
+    {
+      "id": "swap_chains",
+      "name": "swap_chains",
+      "description": "List supported EVM chains, chain IDs, and fee configuration",
+      "tags": [
+        "chains",
+        "evm",
+        "defi"
+      ]
+    }
+  ]
+}

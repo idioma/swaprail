@@ -1,1 +1,24 @@
-{"serverInfo":{"name":"swaprail","title":"SwapRail","version":"0.1.0"},"transport":{"type":"streamable-http","endpoint":"/mcp"},"remotes":[{"type":"streamable-http","url":"https://swaprail.aiutino-sfida.workers.dev/mcp"}]}
+{
+  "serverInfo": {
+    "name": "swaprail",
+    "title": "SwapRail",
+    "version": "0.2.0"
+  },
+  "transport": {
+    "type": "streamable-http",
+    "endpoint": "/mcp"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://swaprail.aiutino-sfida.workers.dev/mcp"
+    }
+  ],
+  "tools": [
+    "swap_quote",
+    "swap_build",
+    "swap_chains"
+  ],
+  "documentationUrl": "https://swaprail.aiutino-sfida.workers.dev/llms.txt",
+  "openapiUrl": "https://swaprail.aiutino-sfida.workers.dev/openapi.json"
+}

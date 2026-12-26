@@ -9,6 +9,10 @@ directory = "./public"
 binding = "ASSETS"
 run_worker_first = true
 
+[[services]]
+binding = "TXGUARD"
+service = "txguard"
+
 [vars]
 FEE_BPS = "15"
 FEE_RECEIVER = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60"

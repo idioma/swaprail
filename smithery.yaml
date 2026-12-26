@@ -1,0 +1,22 @@
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    properties:
+      feeBps:
+        type: string
+        default: "15"
+        description: Service fee in basis points (default 15 = 0.15%)
+      feeReceiver:
+        type: string
+        default: "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60"
+        description: On-chain EVM fee receiver address
+  commandFunction: |-
+    (config) => ({
+      command: "node",
+      args: ["stdio.mjs"],
+      env: {
+        FEE_BPS: config.feeBps || "15",
+        FEE_RECEIVER: config.feeReceiver || "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60"
+      }
+    })
