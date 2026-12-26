@@ -4,7 +4,7 @@ import { encodeCall, validateEncodeCallInput, ENCODE_OPS } from "./abi.js";
 import { handleA2a, buildAgentCard } from "./a2a.js";
 import { buildDocsHtml } from "./docs.js";
 
-export const VERSION = "0.4.0";
+export const VERSION = "0.5.0";
 export const TXGUARD_BASE = "https://txguard.aiutino-sfida.workers.dev";
 export const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 export const FACILITATOR = "https://facilitator.payai.network";
@@ -593,12 +593,124 @@ export async function safeBuild(env, p) {
   return out;
 }
 
+
+// ---------- Prepaid x402 Credit Pass (SWAPRAIL_KV) ----------
+export const CREDIT_PASS_PRICE = "1000000";
+export const CREDIT_PASS_CREDITS = 600;
+export const CREDIT_PASS_TTL_SEC = 90 * 24 * 60 * 60;
+const CREDIT_KEY_RE = /^srk_[a-f0-9]{16,64}$/i;
+export const CREDIT_COSTS = {
+  "/v1/encode-call": 1,
+  "/v1/token-price": 2,
+  "/v1/pro-quote": 2,
+  "/v1/token-prices": 5,
+  "/v1/safe-build": 5
+};
+
+function creditKvKey(key) {
+  return "credit:" + String(key).trim().toLowerCase();
+}
+
+export function extractCreditKey(req, args = null) {
+  const hKey = req?.headers?.get?.("x-swaprail-key");
+  if (hKey && hKey.trim()) return hKey.trim();
+  const auth = req?.headers?.get?.("authorization") || "";
+  const m = auth.match(/^Bearer\s+(srk_\S+)$/i);
+  if (m) return m[1].trim();
+  const argKey = args?.apiKey || args?.swaprail_key || args?.credit_key;
+  if (typeof argKey === "string" && argKey.trim()) return argKey.trim();
+  return null;
+}
+
+function genCreditKey() {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  let hex = "";
+  for (let i = 0; i < bytes.length; i++) hex += bytes[i].toString(16).padStart(2, "0");
+  return "srk_" + hex;
+}
+
+function validateCreditPassInput(b, env) {
+  if (!env?.SWAPRAIL_KV) throw new Error("SWAPRAIL_KV binding is not configured");
+  const existing = b?.existingKey || b?.apiKey;
+  if (existing !== undefined && existing !== null && existing !== "") {
+    if (typeof existing !== "string" || !CREDIT_KEY_RE.test(existing.trim())) {
+      throw new BadInput("existingKey must match srk_<hex>");
+    }
+  }
+}
+
+async function issueOrTopUpCreditPass(body, env, sresp) {
+  const existingRaw = (body?.existingKey || body?.apiKey || "").trim();
+  const key = existingRaw ? existingRaw.toLowerCase() : genCreditKey();
+  const now = Date.now();
+  const nowIso = new Date(now).toISOString();
+  const expiresIso = new Date(now + CREDIT_PASS_TTL_SEC * 1000).toISOString();
+  let prev = null;
+  if (existingRaw) {
+    prev = await env.SWAPRAIL_KV.get(creditKvKey(key), "json");
+  }
+  const prevValid = prev && (!prev.expiresAt || new Date(prev.expiresAt).getTime() > now);
+  const prevCredits = prevValid ? (Number(prev.credits) || 0) : 0;
+  const rec = {
+    credits: prevCredits + CREDIT_PASS_CREDITS,
+    totalPurchased: (Number(prev?.totalPurchased) || 0) + CREDIT_PASS_CREDITS,
+    totalUsed: Number(prev?.totalUsed) || 0,
+    createdAt: prev?.createdAt || nowIso,
+    updatedAt: nowIso,
+    expiresAt: expiresIso,
+    payer: sresp?.payer || prev?.payer || "",
+    lastTx: sresp?.transaction || ""
+  };
+  await env.SWAPRAIL_KV.put(creditKvKey(key), JSON.stringify(rec), { expirationTtl: CREDIT_PASS_TTL_SEC });
+  return {
+    apiKey: key,
+    credits: rec.credits,
+    creditsAdded: CREDIT_PASS_CREDITS,
+    totalPurchased: rec.totalPurchased,
+    totalUsed: rec.totalUsed,
+    expiresAt: rec.expiresAt,
+    ttlDays: 90,
+    topUp: Boolean(existingRaw && prevValid),
+    header: "X-SwapRail-Key",
+    bearerHeader: "Authorization: Bearer " + key,
+    balanceEndpoint: "/v1/credit-balance",
+    costs: CREDIT_COSTS
+  };
+}
+
+export async function handleCreditBalance(env, req, url) {
+  const key = extractCreditKey(req) || url?.searchParams?.get("key") || null;
+  if (!key || !CREDIT_KEY_RE.test(key)) {
+    return J({ valid: false, error: "X-SwapRail-Key or Authorization: Bearer srk_... header is required" }, 401);
+  }
+  if (!env?.SWAPRAIL_KV) {
+    return J({ valid: false, error: "SWAPRAIL_KV binding is not configured" }, 503);
+  }
+  const rec = await env.SWAPRAIL_KV.get(creditKvKey(key), "json");
+  if (!rec || (rec.expiresAt && new Date(rec.expiresAt).getTime() <= Date.now())) {
+    return J({ valid: false, error: "Credit Pass key not found or expired" }, 404);
+  }
+  return J({
+    valid: true,
+    keyPrefix: key.slice(0, 10) + "...",
+    credits: Number(rec.credits) || 0,
+    totalPurchased: Number(rec.totalPurchased) || 0,
+    totalUsed: Number(rec.totalUsed) || 0,
+    createdAt: rec.createdAt,
+    updatedAt: rec.updatedAt,
+    expiresAt: rec.expiresAt,
+    costs: CREDIT_COSTS
+  });
+}
+
 // ---------- x402 v2 Payment Engine ----------
 export const X402_RES = {
   encodeCall: {
     key: "encodeCall",
     path: "/v1/encode-call",
     price: "1000",
+    credits: 1,
     priceUsd: "0.001",
     priceLabel: "$0.001 USDC on Base",
     descr: "Deterministic <50ms EVM ABI calldata encoder for DeFi ops (ERC-20 approve/revoke/transfer, WETH wrap/unwrap, Permit2, ERC-721, custom).",
@@ -625,6 +737,7 @@ export const X402_RES = {
     key: "tokenPrices",
     path: "/v1/token-prices",
     price: "5000",
+    credits: 5,
     priceUsd: "0.005",
     priceLabel: "$0.005 USDC on Base",
     descr: "Batch live USD + DEX spot prices, 24h change & liquidity status for up to 20 ERC-20 tokens across 10 EVM chains in one fast parallel call.",
@@ -647,6 +760,7 @@ export const X402_RES = {
     key: "tokenPrice",
     path: "/v1/token-price",
     price: "2000",
+    credits: 2,
     priceUsd: "0.002",
     priceLabel: "$0.002 USDC on Base",
     descr: "Multi-chain live DEX spot price, USD value (KyberSwap + DeFiLlama), and liquidity/price-impact check across 10 EVM chains.",
@@ -670,6 +784,7 @@ export const X402_RES = {
     key: "proQuote",
     path: "/v1/pro-quote",
     price: "2000",
+    credits: 2,
     priceUsd: "0.002",
     priceLabel: "$0.002 USDC on Base",
     descr: "Best-route EVM swap quote + automatic live TxGuard token safety verdict + gas USD estimate & slippage guidance in one call.",
@@ -693,6 +808,7 @@ export const X402_RES = {
     key: "safeBuild",
     path: "/v1/safe-build",
     price: "5000",
+    credits: 5,
     priceUsd: "0.005",
     priceLabel: "$0.005 USDC on Base",
     descr: "Non-custodial unsigned swap calldata (0.15% fee) + live TxGuard pre-sign tx simulation & honeypot verdict; omits unsignedTx if BLOCK.",
@@ -714,10 +830,30 @@ export const X402_RES = {
     outputExample: { kind: "safe-build", chain: "base", safetyVerdict: "ALLOW", safeToSign: true, txOmitted: false, feeBps: 15 },
     validate: (b) => { norm(b); if (!isAddr(b?.sender)) throw new BadInput("sender (the wallet that will sign) is required"); },
     run: (b, env) => safeBuild(env, b)
+  },
+  creditPass: {
+    key: "creditPass",
+    path: "/v1/credit-pass",
+    price: CREDIT_PASS_PRICE,
+    priceUsd: "1.00",
+    priceLabel: "$1.00 USDC on Base (600 credits, 90-day TTL)",
+    descr: "Prepaid x402 Credit Pass: $1.00 USDC = 600 credits (90-day TTL) usable across all 5 SwapRail micro-endpoints via X-SwapRail-Key.",
+    tags: ["defi", "credits", "prepaid", "api-key", "x402"],
+    schema: {
+      type: "object",
+      properties: {
+        existingKey: { type: "string", description: "optional srk_... key to top up" }
+      }
+    },
+    example: {},
+    outputExample: { kind: "credit-pass", apiKey: "srk_example", credits: 600, ttlDays: 90 },
+    validate: (b, env) => validateCreditPassInput(b, env),
+    run: (b) => ({ kind: "credit-pass", creditsAdded: CREDIT_PASS_CREDITS, ttlDays: 90, topUp: Boolean(b?.existingKey || b?.apiKey) }),
+    afterSettle: (b, env, sresp) => issueOrTopUpCreditPass(b, env, sresp)
   }
 };
 
-const ALL_X402 = [X402_RES.encodeCall, X402_RES.tokenPrice, X402_RES.tokenPrices, X402_RES.proQuote, X402_RES.safeBuild];
+const ALL_X402 = [X402_RES.encodeCall, X402_RES.tokenPrice, X402_RES.tokenPrices, X402_RES.proQuote, X402_RES.safeBuild, X402_RES.creditPass];
 
 function compactSchema(s, depth = 0) {
   if (!s || typeof s !== "object") return s;
@@ -832,7 +968,65 @@ function payStr(v) {
   return String(v);
 }
 
-export async function handlePaid(env, origin, body, sig2, sig1, R) {
+export async function handlePaid(env, origin, body, sig2, sig1, R, creditKey = null) {
+  // Credit Pass authentication for micro-endpoints (X-SwapRail-Key / Authorization: Bearer srk_...)
+  if (creditKey && R.credits > 0) {
+    const trimmedKey = String(creditKey).trim();
+    if (!CREDIT_KEY_RE.test(trimmedKey) || !env?.SWAPRAIL_KV) {
+      if (!sig2 && !sig1) {
+        return paymentRequired(env, origin, "Credit Pass key invalid; pay via x402 or buy a Credit Pass at POST /v1/credit-pass", R);
+      }
+    } else {
+      const rec = await env.SWAPRAIL_KV.get(creditKvKey(trimmedKey), "json");
+      const now = Date.now();
+      const expiresMs = rec?.expiresAt ? new Date(rec.expiresAt).getTime() : 0;
+      const notExpired = Boolean(rec && (!rec.expiresAt || expiresMs > now));
+      const balance = Number(rec?.credits) || 0;
+      if (!notExpired || balance < R.credits) {
+        if (!sig2 && !sig1) {
+          const reason = !rec
+            ? "Credit Pass key not found; pay via x402 or buy a Credit Pass at POST /v1/credit-pass"
+            : !notExpired
+              ? "Credit Pass expired; pay via x402 or renew at POST /v1/credit-pass"
+              : "Insufficient credits (need " + R.credits + ", have " + balance + "); pay via x402 or top up at POST /v1/credit-pass";
+          return paymentRequired(env, origin, reason, R);
+        }
+      } else {
+        try {
+          R.validate(body, env);
+        } catch (e) {
+          return J({ error: String(e.message || e), charged: false, creditsDeducted: 0, note: "Invalid input; credits were NOT deducted." }, 400);
+        }
+        let res;
+        try {
+          res = await R.run(body, env);
+        } catch (e) {
+          return J({ error: String(e.message || e), charged: false, creditsDeducted: 0, note: "Computation failed; credits were NOT deducted." }, e instanceof BadInput ? 400 : 500);
+        }
+        const remaining = balance - R.credits;
+        const updated = {
+          ...rec,
+          credits: remaining,
+          totalUsed: (Number(rec.totalUsed) || 0) + R.credits,
+          updatedAt: new Date(now).toISOString()
+        };
+        const remTtl = expiresMs > now ? Math.max(60, Math.floor((expiresMs - now) / 1000)) : CREDIT_PASS_TTL_SEC;
+        await env.SWAPRAIL_KV.put(creditKvKey(trimmedKey), JSON.stringify(updated), { expirationTtl: remTtl });
+        res.billing = {
+          paid: true,
+          method: "credit-pass",
+          creditsCharged: R.credits,
+          creditsRemaining: remaining,
+          expiresAt: updated.expiresAt
+        };
+        return J(res, 200, {
+          "X-SwapRail-Credits-Charged": String(R.credits),
+          "X-SwapRail-Credits-Remaining": String(remaining)
+        });
+      }
+    }
+  }
+
   if (!sig2 && !sig1) return paymentRequired(env, origin, "PAYMENT-SIGNATURE header is required", R);
   let payload;
   try {
@@ -848,7 +1042,7 @@ export async function handlePaid(env, origin, body, sig2, sig1, R) {
     return paymentRequired(env, origin, "payment invalid: " + (ver?.invalidReason || ver?.error || "verification failed"), R);
   }
   try {
-    R.validate(body);
+    R.validate(body, env);
   } catch (e) {
     return J({ error: String(e.message || e), charged: false, note: "Invalid input; payment was NOT settled." }, 400);
   }
@@ -862,6 +1056,10 @@ export async function handlePaid(env, origin, body, sig2, sig1, R) {
   const sresp = { success: !!st?.success, transaction: st?.transaction || "", network: st?.network || rq.network, payer: st?.payer || ver.payer || "" };
   if (!st?.success) {
     return paymentRequired(env, origin, "settlement failed: " + (st?.errorReason || st?.error || "unknown"), R);
+  }
+  if (typeof R.afterSettle === "function") {
+    const extra = await R.afterSettle(body, env, sresp, res);
+    if (extra && typeof extra === "object") Object.assign(res, extra);
   }
   res.billing = { paid: true, method: "x402", priceUsd: R.priceUsd, settlement: sresp };
   const enc = b64(sresp);
@@ -903,7 +1101,7 @@ export function buildWellKnownX402(env, origin) {
         output: R.outputExample
       }
     })),
-    instructions: "3 micro-priced x402 v2 endpoints on Base USDC (verify -> compute -> settle): POST /v1/token-price ($0.002), POST /v1/pro-quote ($0.002), POST /v1/safe-build ($0.005). Free endpoints: /v1/quote, /v1/build, /v1/chains, /mcp."
+    instructions: "6 x402 v2 endpoints on Base USDC (verify -> compute -> settle): POST /v1/encode-call ($0.001 / 1 cr), POST /v1/token-price ($0.002 / 2 cr), POST /v1/pro-quote ($0.002 / 2 cr), POST /v1/token-prices ($0.005 / 5 cr), POST /v1/safe-build ($0.005 / 5 cr), POST /v1/credit-pass ($1.00 = 600 credits, 90-day TTL via X-SwapRail-Key). Free: /v1/quote, /v1/build, /v1/chains, /v1/credit-balance, /mcp, /a2a."
   };
 }
 
@@ -923,7 +1121,9 @@ export function buildPricingCatalog(env, origin) {
       { method: "GET/POST", path: "/v1/quote", description: "Best-price swap quote across 10 EVM chains (0.15% on-chain swap fee when executed)" },
       { method: "POST", path: "/v1/build", description: "Unsigned swap calldata + ERC-20 approval (0.15% on-chain swap fee when executed)" },
       { method: "GET", path: "/v1/chains", description: "List all 10 supported EVM chains" },
-      { method: "POST", path: "/mcp", description: "Streamable HTTP MCP server (6 tools)" }
+      { method: "GET", path: "/v1/credit-balance", description: "Check remaining credits & expiry for an X-SwapRail-Key Credit Pass" },
+      { method: "POST", path: "/mcp", description: "Streamable HTTP MCP server (10 tools)" },
+      { method: "POST", path: "/a2a", description: "A2A JSON-RPC 2.0 + x402 v0.1 endpoint (9 skills)" }
     ],
     paidEndpoints: ALL_X402.map((R) => ({
       method: "POST",
@@ -932,6 +1132,7 @@ export function buildPricingCatalog(env, origin) {
       priceUsd: R.priceUsd,
       amountAtomic: R.price,
       priceLabel: R.priceLabel,
+      ...(R.credits ? { credits: R.credits } : {}),
       description: R.descr,
       exampleBody: R.example,
       outputExample: R.outputExample
@@ -972,6 +1173,8 @@ function buildX402Html(env, origin) {
     "<li><strong>Facilitator:</strong> <code>" + FACILITATOR + "</code></li>",
     "<li><strong>Discovery:</strong> <a href='/.well-known/x402'>/.well-known/x402</a> | <a href='/v1/pricing'>/v1/pricing</a> | <a href='/openapi.json'>/openapi.json</a> | <a href='/x402?format=json'>JSON catalog</a></li>",
     "</ul><h2>Quickstart (curl)</h2><pre>" + curlEx + "</pre>",
+    "<h2>Prepaid Credit Pass ($1.00 USDC = 600 credits, 90-day TTL)</h2><p>Call <code>POST /v1/credit-pass</code> via x402 to receive a <code>srk_...</code> key, then send <code>X-SwapRail-Key: srk_...</code> or <code>Authorization: Bearer srk_...</code> on all 5 micro-endpoints (1-5 credits/call). Check balance via <code>GET /v1/credit-balance</code>.</p>",
+    "<h2>Agent Skills &amp; Framework Adapters</h2><p>Install via <code>npx skills add idioma/swaprail</code> or drop in <code>adapters/agentkit-swaprail-provider.ts</code> (Coinbase AgentKit) and <code>adapters/vercel-ai-swaprail.ts</code> (Vercel AI SDK).</p>",
     "<h2>Quickstart (JavaScript / @x402/fetch)</h2><pre>" + jsEx + "</pre>",
     "</body></html>"
   ].join("");
@@ -1077,6 +1280,23 @@ export function buildOpenApi(origin) {
           responses: { "200": { description: "Pro swap quote with live TxGuard verdict and slippage guidance" }, "402": { description: "x402 Payment Required ($0.002 USDC on Base)" } }
         }
       },
+      "/v1/credit-pass": {
+        post: {
+          operationId: "creditPass",
+          summary: "Purchase or top up a prepaid Credit Pass ($1.00 USDC = 600 credits, 90-day TTL)",
+          "x-payment-info": xpay("1.000000"),
+          requestBody: { required: false, content: { "application/json": { schema: X402_RES.creditPass.schema, example: X402_RES.creditPass.example } } },
+          responses: { "200": { description: "Issued or topped-up srk_... Credit Pass key and balance" }, "402": { description: "x402 Payment Required ($1.00 USDC on Base)" } }
+        }
+      },
+      "/v1/credit-balance": {
+        get: {
+          operationId: "creditBalance",
+          summary: "Check remaining credits and expiry for an X-SwapRail-Key Credit Pass",
+          parameters: [{ name: "X-SwapRail-Key", in: "header", required: true, schema: { type: "string" } }],
+          responses: { "200": { description: "Credit Pass balance and per-endpoint credit costs" }, "401": { description: "Missing or malformed key" }, "404": { description: "Key not found or expired" } }
+        }
+      },
       "/v1/safe-build": {
         post: {
           operationId: "safeBuild",
@@ -1111,7 +1331,7 @@ export function buildApisJson(origin) {
     apis: [
       {
         name: "SwapRail DEX Aggregator & x402 API",
-        description: "Quote and build unsigned best-price EVM token swap transactions across 10 chains, plus 5 micro-priced x402 v2 endpoints (/v1/encode-call, /v1/token-price, /v1/token-prices, /v1/pro-quote, /v1/safe-build) and A2A v0.1 with live TxGuard safety checks.",
+        description: "Quote and build unsigned best-price EVM token swap transactions across 10 chains, plus 6 x402 v2 endpoints (/v1/encode-call, /v1/token-price, /v1/token-prices, /v1/pro-quote, /v1/safe-build, /v1/credit-pass prepaid 600-credit pass) and A2A v0.1 with live TxGuard safety checks.",
         humanURL: origin,
         baseURL: origin,
         version: VERSION,
@@ -1259,12 +1479,35 @@ export const TOOLS = [
       },
       required: ["tokenIn", "tokenOut", "amountIn", "sender"]
     }
+  },
+  {
+    name: "swap_credit_pass",
+    description: "Paid x402 ($1.00 USDC on Base): Purchase or top up a SwapRail Credit Pass (600 credits, 90-day TTL) returning an X-SwapRail-Key (srk_...) usable across all 5 micro-endpoints without per-call signing.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        existingKey: { type: "string", description: "optional srk_... key to top up" },
+        x402_payment: { description: "Base64/JSON string or PaymentPayload object for x402 ($1.00 USDC on Base)" }
+      }
+    }
+  },
+  {
+    name: "swap_credit_balance",
+    description: "Check remaining credits and expiration for a SwapRail Credit Pass key (srk_...).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        apiKey: { type: "string", description: "Your srk_... Credit Pass key" }
+      },
+      required: ["apiKey"]
+    }
   }
 ];
 
-async function mcpPaidCall(env, origin, args, R, ok) {
+async function mcpPaidCall(env, origin, args, R, ok, req) {
   const sig = payStr(args?.x402_payment);
-  const resp = await handlePaid(env, origin, args || {}, sig, null, R);
+  const creditKey = extractCreditKey(req, args);
+  const resp = await handlePaid(env, origin, args || {}, sig, null, R, creditKey);
   const data = await resp.json();
   return ok({
     content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
@@ -1285,11 +1528,18 @@ async function mcp(env, req, origin) {
     try {
       const name = m.params?.name;
       const args = m.params?.arguments || {};
-      if (name === "swap_encode_call") return await mcpPaidCall(env, origin, args, X402_RES.encodeCall, ok);
-      if (name === "swap_token_prices") return await mcpPaidCall(env, origin, args, X402_RES.tokenPrices, ok);
-      if (name === "swap_token_price") return await mcpPaidCall(env, origin, args, X402_RES.tokenPrice, ok);
-      if (name === "swap_pro_quote") return await mcpPaidCall(env, origin, args, X402_RES.proQuote, ok);
-      if (name === "swap_safe_build") return await mcpPaidCall(env, origin, args, X402_RES.safeBuild, ok);
+      if (name === "swap_encode_call") return await mcpPaidCall(env, origin, args, X402_RES.encodeCall, ok, req);
+      if (name === "swap_token_prices") return await mcpPaidCall(env, origin, args, X402_RES.tokenPrices, ok, req);
+      if (name === "swap_token_price") return await mcpPaidCall(env, origin, args, X402_RES.tokenPrice, ok, req);
+      if (name === "swap_pro_quote") return await mcpPaidCall(env, origin, args, X402_RES.proQuote, ok, req);
+      if (name === "swap_safe_build") return await mcpPaidCall(env, origin, args, X402_RES.safeBuild, ok, req);
+      if (name === "swap_credit_pass") return await mcpPaidCall(env, origin, args, X402_RES.creditPass, ok, req);
+      if (name === "swap_credit_balance") {
+        const key = extractCreditKey(req, args);
+        const r = await handleCreditBalance(env, new Request(origin + "/v1/credit-balance", { headers: key ? { "x-swaprail-key": key } : {} }), new URL(origin + "/v1/credit-balance"));
+        const data = await r.json();
+        return ok({ content: [{ type: "text", text: JSON.stringify(data, null, 2) }], structuredContent: data, isError: r.status !== 200 });
+      }
       let res;
       if (name === "swap_quote") res = await quote(env, args);
       else if (name === "swap_build") res = await build(env, args);
@@ -1323,7 +1573,8 @@ export default {
       if (url.pathname === "/v1/build") return J(await build(env, await readBodyOrQuery(req, url)));
       if (url.pathname === "/v1/chains") return J(listChains(env));
       if (url.pathname === "/v1/pricing") return J(buildPricingCatalog(env, origin));
-      if (url.pathname === "/a2a" && req.method === "POST") {
+      if (url.pathname === "/v1/credit-balance") return await handleCreditBalance(env, req, url);
+      if ((url.pathname === "/a2a" || url.pathname === "/a2a/") && req.method === "POST") {
         return await handleA2a(req, env, origin, { J, X402_RES, handlePaid, quote, build, listChains });
       }
       if (url.pathname === "/docs") {
@@ -1337,15 +1588,22 @@ export default {
         "/v1/token-price": X402_RES.tokenPrice,
         "/v1/token-prices": X402_RES.tokenPrices,
         "/v1/pro-quote": X402_RES.proQuote,
-        "/v1/safe-build": X402_RES.safeBuild
+        "/v1/safe-build": X402_RES.safeBuild,
+        "/v1/credit-pass": X402_RES.creditPass
       };
       if (paidByPath[url.pathname]) {
         const R = paidByPath[url.pathname];
         const sig2 = req.headers.get("payment-signature");
         const sig1 = req.headers.get("x-payment");
-        if (!sig2 && !sig1) return paymentRequired(env, origin, "PAYMENT-SIGNATURE header is required", R);
+        const creditKey = extractCreditKey(req);
+        if (!sig2 && !sig1 && !(creditKey && R.credits > 0)) {
+          return paymentRequired(env, origin, "PAYMENT-SIGNATURE header is required", R);
+        }
         const body = await readBodyOrQuery(req, url);
-        return await handlePaid(env, origin, body, sig2, sig1, R);
+        if (R.key === "creditPass" && creditKey && !body.existingKey && !body.apiKey) {
+          body.existingKey = creditKey;
+        }
+        return await handlePaid(env, origin, body, sig2, sig1, R, creditKey);
       }
       if (url.pathname === "/.well-known/x402" || url.pathname === "/.well-known/x402.json") {
         return J(buildWellKnownX402(env, origin));

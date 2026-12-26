@@ -66,3 +66,28 @@ SwapRail is strictly non-custodial. A **0.15%** (`15 bps`) service fee on the sw
 - `POST /v1/token-prices` (**$0.005 USDC** on Base): Batch live USD + DEX spot prices & 24h change for up to 20 ERC-20 tokens across 10 EVM chains.
 - `POST /a2a`: Full A2A JSON-RPC 2.0 + Google A2A x402 Extension `v0.1` across all 8 skills.
 - `GET /docs`: Interactive HTML docs with `@x402/fetch` JS, Python `x402`, `curl`, MCP, and A2A snippets.
+
+## Prepaid x402 Credit Pass (Zero Per-Call Signing)
+
+Buy **600 credits for $1.00 USDC on Base** (90-day TTL) via `POST /v1/credit-pass`. After x402 settlement, you receive a `srk_...` bearer key usable across all 5 micro-endpoints via `X-SwapRail-Key: srk_...` or `Authorization: Bearer srk_...`:
+
+| Endpoint | Per-Call x402 | Credit Pass Cost |
+| --- | --- | --- |
+| `POST /v1/encode-call` | $0.001 USDC | 1 credit |
+| `POST /v1/token-price` | $0.002 USDC | 2 credits |
+| `POST /v1/pro-quote` | $0.002 USDC | 2 credits |
+| `POST /v1/token-prices` | $0.005 USDC | 5 credits |
+| `POST /v1/safe-build` | $0.005 USDC | 5 credits |
+| `POST /v1/credit-pass` | $1.00 USDC | Mint / top up +600 credits (90-day TTL) |
+
+Check remaining balance anytime via `GET /v1/credit-balance` with `X-SwapRail-Key: srk_...`. Credits are deducted only after successful computation; invalid/expired/insufficient keys fall back cleanly to HTTP 402.
+
+## Install Agent Skills (`skills.sh`) & Framework Adapters
+
+```bash
+npx skills add idioma/swaprail
+```
+
+Includes 3 ready-to-run skills (`swaprail-safe-swap`, `swaprail-token-prices`, `swaprail-encode-call`) plus drop-in TypeScript adapters supporting both x402 v2 and Credit Pass (`X-SwapRail-Key`):
+- **Coinbase AgentKit:** `adapters/agentkit-swaprail-provider.ts`
+- **Vercel AI SDK:** `adapters/vercel-ai-swaprail.ts`

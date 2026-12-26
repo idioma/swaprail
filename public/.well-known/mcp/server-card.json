@@ -2,7 +2,7 @@
   "serverInfo": {
     "name": "swaprail",
     "title": "SwapRail",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "transport": {
     "type": "streamable-http",
@@ -22,7 +22,9 @@
     "swap_token_price",
     "swap_token_prices",
     "swap_pro_quote",
-    "swap_safe_build"
+    "swap_safe_build",
+    "swap_credit_pass",
+    "swap_credit_balance"
   ],
   "authentication": {
     "required": false,
@@ -32,7 +34,8 @@
       "network": "eip155:8453",
       "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
       "payTo": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
-      "discovery": "https://swaprail.aiutino-sfida.workers.dev/.well-known/x402"
+      "discovery": "https://swaprail.aiutino-sfida.workers.dev/.well-known/x402",
+      "creditPass": "https://swaprail.aiutino-sfida.workers.dev/v1/credit-pass"
     }
   },
   "documentationUrl": "https://swaprail.aiutino-sfida.workers.dev/docs",

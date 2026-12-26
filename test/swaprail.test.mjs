@@ -101,7 +101,7 @@ test("discovery endpoints: /health, /v1/info, /v1/chains, /v1/pricing, /.well-kn
 
   const info = await (await worker.fetch(new Request("https://swaprail.test/v1/info"), ENV)).json();
   assert.equal(info.x402.version, 2);
-  assert.equal(info.x402.endpoints.length, 5);
+  assert.equal(info.x402.endpoints.length, 6);
   assert.equal(info.docs, "https://swaprail.test/docs");
   assert.equal(info.a2a, "https://swaprail.test/a2a");
   assert.equal(info.x402.payTo, DEFAULT_PAY_TO);
@@ -112,23 +112,24 @@ test("discovery endpoints: /health, /v1/info, /v1/chains, /v1/pricing, /.well-kn
 
   const wk = await (await worker.fetch(new Request("https://swaprail.test/.well-known/x402"), ENV)).json();
   assert.equal(wk.x402Version, 2);
-  assert.equal(wk.resources.length, 5);
+  assert.equal(wk.resources.length, 6);
   assert.deepEqual(wk.resources, [
     "https://swaprail.test/v1/encode-call",
     "https://swaprail.test/v1/token-price",
     "https://swaprail.test/v1/token-prices",
     "https://swaprail.test/v1/pro-quote",
-    "https://swaprail.test/v1/safe-build"
+    "https://swaprail.test/v1/safe-build",
+    "https://swaprail.test/v1/credit-pass"
   ]);
   const wkJson = await (await worker.fetch(new Request("https://swaprail.test/.well-known/x402.json"), ENV)).json();
-  assert.equal(wkJson.endpoints.length, 5);
+  assert.equal(wkJson.endpoints.length, 6);
 
   const x402Html = await worker.fetch(new Request("https://swaprail.test/x402", { headers: { accept: "text/html" } }), ENV);
   assert.match(x402Html.headers.get("content-type"), new RegExp("text/html"));
   assert.match(await x402Html.text(), new RegExp("/v1/safe-build"));
 
   const x402Json = await (await worker.fetch(new Request("https://swaprail.test/x402?format=json"), ENV)).json();
-  assert.equal(x402Json.paidEndpoints.length, 5);
+  assert.equal(x402Json.paidEndpoints.length, 6);
 
   const openapi = await (await worker.fetch(new Request("https://swaprail.test/openapi.json"), ENV)).json();
   assert.equal(openapi.openapi, "3.1.0");
@@ -137,6 +138,8 @@ test("discovery endpoints: /health, /v1/info, /v1/chains, /v1/pricing, /.well-kn
   assert.ok(openapi.paths["/v1/encode-call"].post["x-payment-info"]);
   assert.ok(openapi.paths["/v1/token-prices"].post["x-payment-info"]);
   assert.ok(openapi.paths["/v1/safe-build"].post["x-payment-info"]);
+  assert.ok(openapi.paths["/v1/credit-pass"].post["x-payment-info"]);
+  assert.ok(openapi.paths["/v1/credit-balance"].get);
   assert.ok(openapi.paths["/a2a"].post);
   assert.ok(openapi.paths["/docs"].get);
 
@@ -172,13 +175,14 @@ test("free /v1/quote and /v1/build remain backward-compatible and include x402 u
   }
 });
 
-test("all 5 paid endpoints return HTTP 402 on GET and POST with valid PAYMENT-REQUIRED <2500B, tags<=5, body <4KB", async () => {
+test("all 6 paid endpoints return HTTP 402 on GET and POST with valid PAYMENT-REQUIRED <2500B, tags<=5, body <4KB", async () => {
   const cases = [
     { path: "/v1/encode-call", expectedAmount: "1000" },
     { path: "/v1/token-price", expectedAmount: "2000" },
     { path: "/v1/token-prices", expectedAmount: "5000" },
     { path: "/v1/pro-quote", expectedAmount: "2000" },
     { path: "/v1/safe-build", expectedAmount: "5000" },
+    { path: "/v1/credit-pass", expectedAmount: "1000000" },
   ];
   for (const c of cases) {
     for (const method of ["GET", "POST"]) {
@@ -331,7 +335,7 @@ test("pay-after-success: does NOT settle when computation fails", async () => {
   }
 });
 
-test("POST /mcp exposes 8 tools and supports x402 paid tool calls", async () => {
+test("POST /mcp exposes 10 tools and supports x402 paid tool calls", async () => {
   const postMcp = (body) => worker.fetch(new Request("https://swaprail.test/mcp", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -339,8 +343,8 @@ test("POST /mcp exposes 8 tools and supports x402 paid tool calls", async () => 
   }), ENV);
 
   const list = await (await postMcp({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json();
-  assert.equal(list.result.tools.length, 8);
-  assert.deepEqual(list.result.tools.map((t) => t.name), ["swap_quote", "swap_build", "swap_chains", "swap_encode_call", "swap_token_prices", "swap_token_price", "swap_pro_quote", "swap_safe_build"]);
+  assert.equal(list.result.tools.length, 10);
+  assert.deepEqual(list.result.tools.map((t) => t.name), ["swap_quote", "swap_build", "swap_chains", "swap_encode_call", "swap_token_prices", "swap_token_price", "swap_pro_quote", "swap_safe_build", "swap_credit_pass", "swap_credit_balance"]);
 
   const unpaid = await (await postMcp({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "swap_token_price", arguments: { chain: "base", token: "native" } } })).json();
   assert.equal(unpaid.result.isError, true);
@@ -369,7 +373,7 @@ test("stdio.mjs handles initialize and tools/list over stdin/stdout", async () =
   const lines = out.trim().split("\n").map((l) => JSON.parse(l));
   assert.equal(lines.length, 2);
   assert.equal(lines[0].result.serverInfo.version, VERSION);
-  assert.equal(lines[1].result.tools.length, 8);
+  assert.equal(lines[1].result.tools.length, 10);
 });
 
 test("POST /v1/encode-call encodes all DeFi presets & custom ABI deterministically in <50ms", async () => {
@@ -481,11 +485,11 @@ test("POST /v1/token-prices returns batch USD + DEX spot prices + 24h change and
 test("POST /a2a and /.well-known/agent-card.json implement A2A JSON-RPC 2.0 + x402 v0.1", async () => {
   const card = await (await worker.fetch(new Request("https://swaprail.test/.well-known/agent-card.json"), ENV)).json();
   assert.equal(card.url, "https://swaprail.test/a2a");
-  assert.equal(card.skills.length, 8);
+  assert.equal(card.skills.length, 9);
   assert.ok(card.capabilities.extensions.some((e) => e.uri.includes("a2a-x402/blob/main/spec/v0.1")));
 
   const aliasCard = await (await worker.fetch(new Request("https://swaprail.test/.well-known/agent.json"), ENV)).json();
-  assert.equal(aliasCard.skills.length, 8);
+  assert.equal(aliasCard.skills.length, 9);
 
   const postA2a = (body) => worker.fetch(new Request("https://swaprail.test/a2a", {
     method: "POST",
@@ -552,4 +556,231 @@ test("GET /docs returns interactive HTML documentation with JS, Python, curl, MC
   assert.match(html, new RegExp("/v1/encode-call"));
   assert.match(html, new RegExp("/v1/token-prices"));
   assert.match(html, new RegExp("/a2a"));
+});
+
+
+function makeMockKv() {
+  const store = new Map();
+  return {
+    _store: store,
+    async get(key, type) {
+      const val = store.get(key);
+      if (val === undefined) return null;
+      return type === "json" ? JSON.parse(val) : val;
+    },
+    async put(key, val) {
+      store.set(key, typeof val === "string" ? val : JSON.stringify(val));
+    }
+  };
+}
+
+test("Prepaid Credit Pass: issues srk_ key ONLY after settlement, supports top-up, deduction after success, balance & 402 fallback", async () => {
+  const kv = makeMockKv();
+  const envKv = { ...ENV, SWAPRAIL_KV: kv };
+  const origFetch = globalThis.fetch;
+
+  try {
+    // 1. Failed settlement MUST NOT issue a key in KV
+    globalThis.fetch = makeMockFetch({ settleSuccess: false });
+    const failRes = await worker.fetch(new Request("https://swaprail.test/v1/credit-pass", {
+      method: "POST",
+      headers: { "content-type": "application/json", "payment-signature": MOCK_SIG },
+      body: JSON.stringify({})
+    }), envKv);
+    assert.equal(failRes.status, 402);
+    assert.equal(kv._store.size, 0, "no key may be written when settlement fails");
+
+    // 2. Successful settlement issues srk_... key with 600 credits and 90-day TTL
+    let settled = 0;
+    globalThis.fetch = makeMockFetch({ settleSuccess: true, onSettle: () => { settled++; } });
+    const buyRes = await worker.fetch(new Request("https://swaprail.test/v1/credit-pass", {
+      method: "POST",
+      headers: { "content-type": "application/json", "payment-signature": MOCK_SIG },
+      body: JSON.stringify({})
+    }), envKv);
+    assert.equal(buyRes.status, 200);
+    assert.equal(settled, 1);
+    const bought = await buyRes.json();
+    assert.match(bought.apiKey, /^srk_[a-f0-9]{32}$/);
+    assert.equal(bought.credits, 600);
+    assert.equal(bought.ttlDays, 90);
+    assert.equal(bought.topUp, false);
+    assert.equal(bought.billing.method, "x402");
+    assert.equal(bought.billing.priceUsd, "1.00");
+
+    // 3. GET /v1/credit-balance works with X-SwapRail-Key & Authorization: Bearer, rejects missing/unknown
+    const noKeyBal = await worker.fetch(new Request("https://swaprail.test/v1/credit-balance"), envKv);
+    assert.equal(noKeyBal.status, 401);
+
+    const unknownBal = await worker.fetch(new Request("https://swaprail.test/v1/credit-balance", {
+      headers: { "X-SwapRail-Key": "srk_00000000000000000000000000000000" }
+    }), envKv);
+    assert.equal(unknownBal.status, 404);
+
+    const bal1 = await (await worker.fetch(new Request("https://swaprail.test/v1/credit-balance", {
+      headers: { "X-SwapRail-Key": bought.apiKey }
+    }), envKv)).json();
+    assert.equal(bal1.valid, true);
+    assert.equal(bal1.credits, 600);
+    assert.equal(bal1.costs["/v1/encode-call"], 1);
+    assert.equal(bal1.costs["/v1/safe-build"], 5);
+
+    // 4. Use X-SwapRail-Key on /v1/encode-call (1 cr) and Authorization: Bearer on /v1/token-price (2 cr)
+    const encRes = await worker.fetch(new Request("https://swaprail.test/v1/encode-call", {
+      method: "POST",
+      headers: { "content-type": "application/json", "X-SwapRail-Key": bought.apiKey },
+      body: JSON.stringify({ chain: "base", op: "erc20_revoke", token: USDC_BASE, spender: ROUTER })
+    }), envKv);
+    assert.equal(encRes.status, 200);
+    assert.equal(encRes.headers.get("x-swaprail-credits-charged"), "1");
+    assert.equal(encRes.headers.get("x-swaprail-credits-remaining"), "599");
+    const encData = await encRes.json();
+    assert.equal(encData.billing.method, "credit-pass");
+    assert.equal(encData.billing.creditsCharged, 1);
+    assert.equal(encData.billing.creditsRemaining, 599);
+
+    const tpRes = await worker.fetch(new Request("https://swaprail.test/v1/token-price", {
+      method: "POST",
+      headers: { "content-type": "application/json", "Authorization": "Bearer " + bought.apiKey },
+      body: JSON.stringify({ chain: "base", token: "native" })
+    }), envKv);
+    assert.equal(tpRes.status, 200);
+    assert.equal(tpRes.headers.get("x-swaprail-credits-charged"), "2");
+    assert.equal(tpRes.headers.get("x-swaprail-credits-remaining"), "597");
+
+    // 5. Invalid input MUST NOT deduct credits
+    const badRes = await worker.fetch(new Request("https://swaprail.test/v1/encode-call", {
+      method: "POST",
+      headers: { "content-type": "application/json", "X-SwapRail-Key": bought.apiKey },
+      body: JSON.stringify({ chain: "base", op: "unknown_op" })
+    }), envKv);
+    assert.equal(badRes.status, 400);
+    const balAfterBad = await (await worker.fetch(new Request("https://swaprail.test/v1/credit-balance", {
+      headers: { "Authorization": "Bearer " + bought.apiKey }
+    }), envKv)).json();
+    assert.equal(balAfterBad.credits, 597, "credits must not be deducted on invalid input");
+
+    // 6. Top up existing key adds +600 credits
+    const topUpRes = await worker.fetch(new Request("https://swaprail.test/v1/credit-pass", {
+      method: "POST",
+      headers: { "content-type": "application/json", "payment-signature": MOCK_SIG },
+      body: JSON.stringify({ existingKey: bought.apiKey })
+    }), envKv);
+    assert.equal(topUpRes.status, 200);
+    const topped = await topUpRes.json();
+    assert.equal(topped.apiKey, bought.apiKey);
+    assert.equal(topped.credits, 1197);
+    assert.equal(topped.topUp, true);
+
+    // 7. Invalid, expired, or insufficient credits fall back cleanly to HTTP 402
+    const invalidKey402 = await worker.fetch(new Request("https://swaprail.test/v1/encode-call", {
+      method: "POST",
+      headers: { "content-type": "application/json", "X-SwapRail-Key": "srk_deadbeefdeadbeefdeadbeefdeadbeef" },
+      body: JSON.stringify({ chain: "base", op: "erc20_revoke", token: USDC_BASE, spender: ROUTER })
+    }), envKv);
+    assert.equal(invalidKey402.status, 402);
+    assert.ok(invalidKey402.headers.get("payment-required"));
+
+    // Force low balance (1 cr) and call /v1/token-prices (needs 5 cr) -> 402
+    const rec = await kv.get("credit:" + bought.apiKey, "json");
+    rec.credits = 1;
+    await kv.put("credit:" + bought.apiKey, rec);
+    const lowBal402 = await worker.fetch(new Request("https://swaprail.test/v1/token-prices", {
+      method: "POST",
+      headers: { "content-type": "application/json", "X-SwapRail-Key": bought.apiKey },
+      body: JSON.stringify({ chain: "base", tokens: ["native"] })
+    }), envKv);
+    assert.equal(lowBal402.status, 402);
+    const lowBalBody = await lowBal402.json();
+    assert.match(lowBalBody.error, /Insufficient credits/);
+
+    // Force expired key -> 402 and /v1/credit-balance -> 404
+    rec.credits = 500;
+    rec.expiresAt = new Date(Date.now() - 1000).toISOString();
+    await kv.put("credit:" + bought.apiKey, rec);
+    const exp402 = await worker.fetch(new Request("https://swaprail.test/v1/encode-call", {
+      method: "POST",
+      headers: { "content-type": "application/json", "X-SwapRail-Key": bought.apiKey },
+      body: JSON.stringify({ chain: "base", op: "erc20_revoke", token: USDC_BASE, spender: ROUTER })
+    }), envKv);
+    assert.equal(exp402.status, 402);
+    const expBal = await worker.fetch(new Request("https://swaprail.test/v1/credit-balance", {
+      headers: { "X-SwapRail-Key": bought.apiKey }
+    }), envKv);
+    assert.equal(expBal.status, 404);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("A2A /a2a/ trailing-slash alias, tasks/list (ListTasks), -32001 TaskNotFoundError, and -32005 ContentTypeNotSupportedError", async () => {
+  const postSlash = (body, headers = { "content-type": "application/json" }) =>
+    worker.fetch(new Request("https://swaprail.test/a2a/", {
+      method: "POST",
+      headers,
+      body: typeof body === "string" ? body : JSON.stringify(body)
+    }), ENV);
+
+  // 1. Trailing-slash /a2a/ works for message/send
+  const sent = await (await postSlash({
+    jsonrpc: "2.0",
+    id: 10,
+    method: "message/send",
+    params: {
+      id: "task-v05-test",
+      contextId: "ctx-v05-test",
+      message: { kind: "message", role: "user", messageId: "m10", parts: [{ kind: "data", data: { skill: "swap_chains" } }] }
+    }
+  })).json();
+  assert.equal(sent.result.id, "task-v05-test");
+  assert.equal(sent.result.status.state, "completed");
+
+  // 2. tasks/list & ListTasks return recorded task
+  const listed = await (await postSlash({
+    jsonrpc: "2.0",
+    id: 11,
+    method: "tasks/list",
+    params: { contextId: "ctx-v05-test" }
+  })).json();
+  assert.ok(Array.isArray(listed.result.tasks));
+  assert.ok(listed.result.tasks.some((tk) => tk.id === "task-v05-test"));
+  assert.equal(typeof listed.result.totalSize, "number");
+
+  const listedAlias = await (await postSlash({
+    jsonrpc: "2.0",
+    id: 12,
+    method: "ListTasks",
+    params: { pageSize: 10 }
+  })).json();
+  assert.ok(Array.isArray(listedAlias.result.tasks));
+
+  // 3. tasks/get returns existing task, and -32001 TaskNotFoundError for unknown task
+  const got = await (await postSlash({ jsonrpc: "2.0", id: 13, method: "tasks/get", params: { id: "task-v05-test" } })).json();
+  assert.equal(got.result.id, "task-v05-test");
+
+  const notFound = await (await postSlash({ jsonrpc: "2.0", id: 14, method: "tasks/get", params: { id: "task-does-not-exist" } })).json();
+  assert.equal(notFound.error.code, -32001);
+  assert.match(notFound.error.message, /TaskNotFoundError/);
+
+  const cancelNotFound = await (await postSlash({ jsonrpc: "2.0", id: 15, method: "tasks/cancel", params: { id: "task-does-not-exist" } })).json();
+  assert.equal(cancelNotFound.error.code, -32001);
+
+  // 4. -32005 ContentTypeNotSupportedError on non-JSON Content-Type and unsupported acceptedOutputModes
+  const badCtRes = await postSlash("hello", { "content-type": "text/plain" });
+  assert.equal(badCtRes.status, 415);
+  const badCtBody = await badCtRes.json();
+  assert.equal(badCtBody.error.code, -32005);
+  assert.match(badCtBody.error.message, /ContentTypeNotSupportedError/);
+
+  const badMode = await (await postSlash({
+    jsonrpc: "2.0",
+    id: 16,
+    method: "message/send",
+    params: {
+      configuration: { acceptedOutputModes: ["image/png"] },
+      message: { kind: "message", role: "user", messageId: "m16", parts: [{ kind: "data", data: { skill: "swap_chains" } }] }
+    }
+  })).json();
+  assert.equal(badMode.error.code, -32005);
+  assert.match(badMode.error.message, /ContentTypeNotSupportedError/);
 });

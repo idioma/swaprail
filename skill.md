@@ -39,3 +39,10 @@ Use SwapRail whenever an agent or user needs live multi-chain DEX spot prices, b
 - Agent Card: https://swaprail.aiutino-sfida.workers.dev/.well-known/agent-card.json
 - LLMs.txt: https://swaprail.aiutino-sfida.workers.dev/llms.txt
 - Companion Pre-Sign Firewall: https://txguard.aiutino-sfida.workers.dev/llms.txt
+
+## Prepaid Credit Pass & Agent Skills (v0.5.0)
+- **Buy / top up Credit Pass ($1.00 USDC = 600 credits, 90-day TTL):** `POST https://swaprail.aiutino-sfida.workers.dev/v1/credit-pass`
+- **Check balance:** `GET https://swaprail.aiutino-sfida.workers.dev/v1/credit-balance` with `X-SwapRail-Key: srk_...`
+- **Use on micro-endpoints:** send `X-SwapRail-Key: srk_...` or `Authorization: Bearer srk_...` (`/v1/encode-call`: 1 cr, `/v1/token-price`: 2 cr, `/v1/pro-quote`: 2 cr, `/v1/token-prices`: 5 cr, `/v1/safe-build`: 5 cr).
+- **Install skills via skills.sh:** `npx skills add idioma/swaprail`
+- **TypeScript adapters:** `adapters/agentkit-swaprail-provider.ts` (Coinbase AgentKit) & `adapters/vercel-ai-swaprail.ts` (Vercel AI SDK).

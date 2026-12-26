@@ -1,8 +1,8 @@
 {
   "name": "SwapRail",
-  "description": "Non-custodial best-price EVM token swaps, ultra-fast ABI calldata encoding, batch token pricing, and micro-priced x402 v2 DeFi endpoints across 10 chains for AI agents. MCP + A2A + REST + x402, live TxGuard pre-sign safety.",
+  "description": "Non-custodial best-price EVM token swaps, ultra-fast ABI calldata encoding, batch token pricing, prepaid Credit Pass, and micro-priced x402 v2 DeFi endpoints across 10 chains for AI agents. MCP + A2A + REST + x402, live TxGuard pre-sign safety.",
   "url": "https://swaprail.aiutino-sfida.workers.dev/a2a",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "protocolVersion": "0.3.0",
   "documentationUrl": "https://swaprail.aiutino-sfida.workers.dev/docs",
   "iconUrl": "https://swaprail.aiutino-sfida.workers.dev/logo-400.png",
@@ -148,6 +148,21 @@
       ],
       "examples": [
         "Build TxGuard-verified swap calldata on Base"
+      ]
+    },
+    {
+      "id": "swap_credit_pass",
+      "name": "Prepaid Credit Pass (x402 $1.00 = 600 cr)",
+      "description": "x402 ($1.00 Base USDC): Mint or top up an X-SwapRail-Key Credit Pass (600 credits, 90-day TTL) usable across all 5 micro-endpoints without per-call signing.",
+      "tags": [
+        "x402",
+        "credits",
+        "prepaid",
+        "api-key",
+        "defi"
+      ],
+      "examples": [
+        "Buy a 600-credit SwapRail Credit Pass for $1.00 USDC on Base"
       ]
     }
   ],

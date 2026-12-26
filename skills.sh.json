@@ -1,0 +1,47 @@
+{
+  "name": "swaprail",
+  "version": "0.5.0",
+  "description": "Non-custodial EVM swaps, deterministic ABI calldata encoding, batch token pricing, and TxGuard pre-sign safety across 10 EVM chains via x402 v2 or SwapRail Credit Pass.",
+  "repository": "https://github.com/idioma/swaprail",
+  "homepage": "https://swaprail.aiutino-sfida.workers.dev",
+  "skills": [
+    {
+      "name": "swaprail-safe-swap",
+      "path": "skills/swaprail-safe-swap",
+      "description": "Quote and build TxGuard-verified non-custodial EVM token swaps across 10 chains with automatic honeypot & simulation checks.",
+      "tags": [
+        "defi",
+        "swap",
+        "dex",
+        "evm",
+        "x402",
+        "security"
+      ]
+    },
+    {
+      "name": "swaprail-token-prices",
+      "path": "skills/swaprail-token-prices",
+      "description": "Fetch live USD + DEX spot prices, 24h change, and liquidity depth for 1 to 20 ERC-20 tokens across 10 EVM chains.",
+      "tags": [
+        "defi",
+        "prices",
+        "dex",
+        "evm",
+        "x402",
+        "batch"
+      ]
+    },
+    {
+      "name": "swaprail-encode-call",
+      "path": "skills/swaprail-encode-call",
+      "description": "Deterministic <50ms EVM ABI calldata encoder for ERC-20 approve/revoke/transfer, WETH wrap/unwrap, Permit2, ERC-721, and custom signatures.",
+      "tags": [
+        "defi",
+        "evm",
+        "abi",
+        "calldata",
+        "x402"
+      ]
+    }
+  ]
+}
