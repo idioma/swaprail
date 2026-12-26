@@ -1,25 +1,31 @@
-// SwapRail: best-price token swaps for AI agents and people, via KyberSwap aggregator.
+// SwapRail: best-price token swaps & x402 DeFi endpoints for AI agents and people, via KyberSwap aggregator.
 // Non-custodial: returns calldata, the user signs. Fee: FEE_BPS of output, paid on-chain to FEE_RECEIVER inside the swap tx.
-export const VERSION = "0.2.0";
+export const VERSION = "0.3.0";
 export const TXGUARD_BASE = "https://txguard.aiutino-sfida.workers.dev";
+export const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+export const FACILITATOR = "https://facilitator.payai.network";
+export const DEFAULT_PAY_TO = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60";
+
 export const CHAINS = {
   base: 8453, arbitrum: 42161, ethereum: 1, optimism: 10, polygon: 137,
   bsc: 56, avalanche: 43114, linea: 59144, scroll: 534352, zksync: 324
 };
 export const CHAIN_META = {
-  base: { chainId: 8453, nativeSymbol: "ETH" },
-  arbitrum: { chainId: 42161, nativeSymbol: "ETH" },
-  ethereum: { chainId: 1, nativeSymbol: "ETH" },
-  optimism: { chainId: 10, nativeSymbol: "ETH" },
-  polygon: { chainId: 137, nativeSymbol: "POL" },
-  bsc: { chainId: 56, nativeSymbol: "BNB" },
-  avalanche: { chainId: 43114, nativeSymbol: "AVAX" },
-  linea: { chainId: 59144, nativeSymbol: "ETH" },
-  scroll: { chainId: 534352, nativeSymbol: "ETH" },
-  zksync: { chainId: 324, nativeSymbol: "ETH" }
+  base: { chainId: 8453, nativeSymbol: "ETH", llama: "base", usdc: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", usdcDecimals: 6, wrappedNative: "0x4200000000000000000000000000000000000006" },
+  arbitrum: { chainId: 42161, nativeSymbol: "ETH", llama: "arbitrum", usdc: "0xaf88d065e77c8cC2239327C5EDb3A432268e5831", usdcDecimals: 6, wrappedNative: "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1" },
+  ethereum: { chainId: 1, nativeSymbol: "ETH", llama: "ethereum", usdc: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", usdcDecimals: 6, wrappedNative: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2" },
+  optimism: { chainId: 10, nativeSymbol: "ETH", llama: "optimism", usdc: "0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85", usdcDecimals: 6, wrappedNative: "0x4200000000000000000000000000000000000006" },
+  polygon: { chainId: 137, nativeSymbol: "POL", llama: "polygon", usdc: "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359", usdcDecimals: 6, wrappedNative: "0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270" },
+  bsc: { chainId: 56, nativeSymbol: "BNB", llama: "bsc", usdc: "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d", usdcDecimals: 18, wrappedNative: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c" },
+  avalanche: { chainId: 43114, nativeSymbol: "AVAX", llama: "avax", usdc: "0xB97EF9Ef8734C71904D8002F8b6bc66Dd9c48a6E", usdcDecimals: 6, wrappedNative: "0xB31f66AA3C1e785363F0875A1B74E27b85FD66c7" },
+  linea: { chainId: 59144, nativeSymbol: "ETH", llama: "linea", usdc: "0x176211869cA2b568f2A7D4EE941E073a821EE1ff", usdcDecimals: 6, wrappedNative: "0xe5D7C2a44FfDDf6b295A15c148167daaAf5Cf34f" },
+  scroll: { chainId: 534352, nativeSymbol: "ETH", llama: "scroll", usdc: "0x06eFdBFf2a14a7c8E15944D1F4A48F9F95F663A4", usdcDecimals: 6, wrappedNative: "0x5300000000000000000000000000000000000004" },
+  zksync: { chainId: 324, nativeSymbol: "ETH", llama: "era", usdc: "0x1d17CBcF0D6D143135aE902365D2E5e2A16538D4", usdcDecimals: 6, wrappedNative: "0x5AEa5775959fBC2557Cc8789bC1bf90A239D9a91" }
 };
 export const NATIVE = "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE";
 const KS = "https://aggregator-api.kyberswap.com";
+
+class BadInput extends Error {}
 
 async function kfetch(url, init) {
   let r;
@@ -34,7 +40,8 @@ async function kfetch(url, init) {
 const CORS_HEADERS = {
   "access-control-allow-origin": "*",
   "access-control-allow-headers": "*",
-  "access-control-allow-methods": "GET,POST,OPTIONS"
+  "access-control-allow-methods": "GET,POST,OPTIONS",
+  "access-control-expose-headers": "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-PAYMENT-RESPONSE, Link"
 };
 
 const J = (o, s = 200, extra = {}) => new Response(JSON.stringify(o, null, 1), {
@@ -42,32 +49,100 @@ const J = (o, s = 200, extra = {}) => new Response(JSON.stringify(o, null, 1), {
   headers: { "content-type": "application/json; charset=utf-8", ...CORS_HEADERS, ...extra }
 });
 
+const H = (html, s = 200, extra = {}) => new Response(html, {
+  status: s,
+  headers: { "content-type": "text/html; charset=utf-8", ...CORS_HEADERS, ...extra }
+});
+
+function b64(obj) {
+  const bytes = new TextEncoder().encode(JSON.stringify(obj));
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+function unb64(str) {
+  const bin = atob(str);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
 const isAddr = (a) => typeof a === "string" && /^0x[0-9a-fA-F]{40}$/.test(a);
 const wantPrecheck = (v) => v === true || v === "true" || v === "1" || v === 1;
+const payToOf = (env) => (env && (env.PAY_TO || env.FEE_RECEIVER)) || DEFAULT_PAY_TO;
+const roundNum = (n, d = 6) => (Number.isFinite(n) ? Number(n.toFixed(d)) : null);
 
 export function norm(p) {
-  const chain = String(p.chain || "base").toLowerCase();
-  if (!CHAINS[chain]) throw new Error("unsupported chain; use one of " + Object.keys(CHAINS).join(","));
-  let tokenIn = p.tokenIn, tokenOut = p.tokenOut;
+  const chain = String(p?.chain || "base").toLowerCase();
+  if (!CHAINS[chain]) throw new BadInput("unsupported chain; use one of " + Object.keys(CHAINS).join(","));
+  let tokenIn = p?.tokenIn, tokenOut = p?.tokenOut;
   if (String(tokenIn).toUpperCase() === "ETH" || String(tokenIn).toLowerCase() === "native") tokenIn = NATIVE;
   if (String(tokenOut).toUpperCase() === "ETH" || String(tokenOut).toLowerCase() === "native") tokenOut = NATIVE;
-  if (!isAddr(tokenIn) || !isAddr(tokenOut)) throw new Error("tokenIn/tokenOut must be 0x addresses (or 'native')");
-  const amountIn = String(p.amountIn || "");
-  if (!/^[0-9]+$/.test(amountIn) || amountIn === "0") throw new Error("amountIn must be a positive integer in base units (wei)");
+  if (!isAddr(tokenIn) || !isAddr(tokenOut)) throw new BadInput("tokenIn/tokenOut must be 0x addresses (or 'native')");
+  const amountIn = String(p?.amountIn || "");
+  if (!/^[0-9]+$/.test(amountIn) || amountIn === "0") throw new BadInput("amountIn must be a positive integer in base units (wei)");
   return { chain, tokenIn, tokenOut, amountIn };
 }
 
-async function route(env, q) {
+function normTokenPriceInput(p) {
+  const chain = String(p?.chain || "base").toLowerCase();
+  if (!CHAINS[chain]) throw new BadInput("unsupported chain; use one of " + Object.keys(CHAINS).join(","));
+  let token = p?.token || p?.tokenIn || p?.address;
+  if (String(token).toUpperCase() === "ETH" || String(token).toLowerCase() === "native") token = NATIVE;
+  if (!isAddr(token)) throw new BadInput("token must be a 0x address (or 'native')");
+  const meta = CHAIN_META[chain];
+  const isUsdc = token.toLowerCase() === meta.usdc.toLowerCase();
+  let quoteToken = p?.quoteToken;
+  if (quoteToken) {
+    if (String(quoteToken).toUpperCase() === "ETH" || String(quoteToken).toLowerCase() === "native") quoteToken = NATIVE;
+    if (!isAddr(quoteToken)) throw new BadInput("quoteToken must be a 0x address (or 'native')");
+  } else {
+    quoteToken = isUsdc ? meta.wrappedNative : meta.usdc;
+  }
+  const defaultAmount = isUsdc ? (meta.usdcDecimals === 18 ? "1000000000000000000" : "1000000") : "1000000000000000000";
+  const amount = String(p?.amount || defaultAmount);
+  if (!/^[0-9]+$/.test(amount) || amount === "0") throw new BadInput("amount must be a positive integer in base units");
+  return { chain, token, quoteToken, amount, isUsdc };
+}
+
+async function route(env, q, { includeFee = true } = {}) {
   const u = new URL(KS + "/" + q.chain + "/api/v1/routes");
-  u.search = new URLSearchParams({
-    tokenIn: q.tokenIn, tokenOut: q.tokenOut, amountIn: q.amountIn,
-    feeAmount: env.FEE_BPS, chargeFeeBy: "currency_out", isInBps: "true",
-    feeReceiver: env.FEE_RECEIVER, gasInclude: "true"
-  }).toString();
-  const r = await kfetch(u, { headers: { "x-client-id": env.CLIENT_ID, "user-agent": "swaprail/" + VERSION, "accept": "application/json" } });
+  const params = { tokenIn: q.tokenIn, tokenOut: q.tokenOut, amountIn: q.amountIn, gasInclude: "true" };
+  if (includeFee) {
+    params.feeAmount = env.FEE_BPS;
+    params.chargeFeeBy = "currency_out";
+    params.isInBps = "true";
+    params.feeReceiver = env.FEE_RECEIVER;
+  }
+  u.search = new URLSearchParams(params).toString();
+  const r = await kfetch(u, { headers: { "x-client-id": env.CLIENT_ID || "swaprail", "user-agent": "swaprail/" + VERSION, "accept": "application/json" } });
   const j = await r.json();
   if (j.code !== 0 || !j.data) throw new Error("no route: " + (j.message || r.status));
   return j.data;
+}
+
+async function fetchDefiLlamaPrice(chain, token) {
+  const meta = CHAIN_META[chain];
+  const queryAddr = token.toLowerCase() === NATIVE.toLowerCase() ? meta.wrappedNative : token;
+  const key = meta.llama + ":" + queryAddr;
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 3500);
+  try {
+    const r = await fetch("https://coins.llama.fi/prices/current/" + encodeURIComponent(key), {
+      headers: { "accept": "application/json", "user-agent": "swaprail/" + VERSION },
+      signal: ac.signal
+    });
+    if (!r.ok) return null;
+    const j = await r.json();
+    const coin = j?.coins?.[key] || j?.coins?.[key.toLowerCase()];
+    if (!coin || typeof coin.price !== "number") return null;
+    return { priceUsd: coin.price, symbol: coin.symbol || null, decimals: coin.decimals ?? null, confidence: coin.confidence ?? null, timestamp: coin.timestamp || null };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function runTxGuard(env, path, body, timeoutMs = 6000) {
@@ -89,6 +164,22 @@ async function runTxGuard(env, path, body, timeoutMs = 6000) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+function calcImpact(inUsdRaw, outUsdRaw) {
+  const inUsd = Number(inUsdRaw);
+  const outUsd = Number(outUsdRaw);
+  if (!Number.isFinite(inUsd) || !Number.isFinite(outUsd) || inUsd <= 0) return null;
+  return roundNum(((inUsd - outUsd) / inUsd) * 100, 3);
+}
+
+function slippageGuidance(impactPct) {
+  if (impactPct === null) return { recommendedSlippageBps: 50, liquidityStatus: "UNKNOWN", note: "Default 50 bps slippage; USD impact unavailable." };
+  const abs = Math.abs(impactPct);
+  if (abs < 0.5) return { recommendedSlippageBps: 50, liquidityStatus: "DEEP", note: "Deep liquidity (<0.5% price impact). 50 bps slippage recommended." };
+  if (abs < 1.5) return { recommendedSlippageBps: 100, liquidityStatus: "MODERATE", note: "Moderate price impact (0.5%-1.5%). 100 bps slippage recommended." };
+  if (abs < 3.0) return { recommendedSlippageBps: 200, liquidityStatus: "THIN", note: "Elevated price impact (1.5%-3%). Consider splitting size or using 200 bps slippage." };
+  return { recommendedSlippageBps: 300, liquidityStatus: "THIN", note: "High price impact (>=3%). Thin liquidity; split order size or review carefully." };
 }
 
 export async function quote(env, p) {
@@ -115,6 +206,10 @@ export async function quote(env, p) {
       fullReport: "POST " + TXGUARD_BASE + "/v1/guard-report (0.01 USDC via x402)",
       docs: TXGUARD_BASE + "/llms.txt",
       tip: "Pass precheck: true to automatically run a free TxGuard token safety check on tokenOut."
+    },
+    upgrade: {
+      proQuote: { endpoint: "POST /v1/pro-quote", price: "$0.002 USDC (x402 Base)", includes: "Best-route quote + automatic live TxGuard safety verdict + gas USD & slippage guidance" },
+      tokenPrice: { endpoint: "POST /v1/token-price", price: "$0.002 USDC (x402 Base)", includes: "Multi-chain DEX spot price + DeFiLlama USD value + liquidity/impact check" }
     }
   };
   if (wantPrecheck(p.precheck)) {
@@ -131,14 +226,14 @@ export async function quote(env, p) {
 
 export async function build(env, p) {
   const q = norm(p);
-  if (!isAddr(p.sender)) throw new Error("sender (the wallet that will sign) is required");
+  if (!isAddr(p.sender)) throw new BadInput("sender (the wallet that will sign) is required");
   const recipient = isAddr(p.recipient) ? p.recipient : p.sender;
   const slip = Math.min(Math.max(parseInt(p.slippageBps ?? 50, 10) || 50, 1), 2000);
   const d = await route(env, q);
   const r = await kfetch(KS + "/" + q.chain + "/api/v1/route/build", {
     method: "POST",
-    headers: { "content-type": "application/json", "x-client-id": env.CLIENT_ID, "user-agent": "swaprail/" + VERSION, "accept": "application/json" },
-    body: JSON.stringify({ routeSummary: d.routeSummary, sender: p.sender, recipient, slippageTolerance: slip, source: env.CLIENT_ID, enableGasEstimation: false })
+    headers: { "content-type": "application/json", "x-client-id": env.CLIENT_ID || "swaprail", "user-agent": "swaprail/" + VERSION, "accept": "application/json" },
+    body: JSON.stringify({ routeSummary: d.routeSummary, sender: p.sender, recipient, slippageTolerance: slip, source: env.CLIENT_ID || "swaprail", enableGasEstimation: false })
   });
   const j = await r.json();
   if (j.code !== 0 || !j.data) throw new Error("build failed: " + (j.message || r.status));
@@ -161,7 +256,10 @@ export async function build(env, p) {
       full_report: "POST " + TXGUARD_BASE + "/v1/guard-report (0.01 USDC via x402)",
       docs: TXGUARD_BASE + "/llms.txt",
       body: { chain: q.chain, from: tx.from, to: tx.to, data: tx.data, value: tx.value },
-      note: "Optional: simulate this exact tx before signing (TxGuard, free verdict; full signed report 0.01 USDC via x402). Pass precheck: true to run it automatically."
+      tip: "Pass precheck: true to automatically run a free TxGuard pre-sign tx verdict."
+    },
+    upgrade: {
+      safeBuild: { endpoint: "POST /v1/safe-build", price: "$0.005 USDC (x402 Base)", includes: "Unsigned swap calldata + live TxGuard pre-sign simulation & honeypot verdict; automatically omits unsignedTx on BLOCK" }
     }
   };
   if (wantPrecheck(p.precheck)) {
@@ -170,29 +268,552 @@ export async function build(env, p) {
   return out;
 }
 
+// ---------- Paid x402 Endpoints ----------
+export async function tokenPrice(env, p) {
+  const q = normTokenPriceInput(p);
+  const [routeRes, llamaRes] = await Promise.allSettled([
+    route(env, { chain: q.chain, tokenIn: q.token, tokenOut: q.quoteToken, amountIn: q.amount }, { includeFee: false }),
+    fetchDefiLlamaPrice(q.chain, q.token)
+  ]);
+  const d = routeRes.status === "fulfilled" ? routeRes.value : null;
+  const llama = llamaRes.status === "fulfilled" ? llamaRes.value : null;
+  if (!d && !llama) {
+    throw new Error("unable to price token: " + (routeRes.reason?.message || "no DEX route or DeFiLlama price available"));
+  }
+  const s = d?.routeSummary || null;
+  const decimals = llama?.decimals ?? (q.isUsdc ? CHAIN_META[q.chain].usdcDecimals : 18);
+  const humanAmount = Number(q.amount) / Math.pow(10, decimals);
+  const amountInUsd = s?.amountInUsd !== undefined ? Number(s.amountInUsd) : null;
+  const amountOutUsd = s?.amountOutUsd !== undefined ? Number(s.amountOutUsd) : null;
+  const dexSpotPriceUsd = (amountOutUsd && humanAmount > 0) ? roundNum(amountOutUsd / humanAmount, 8) : (amountInUsd && humanAmount > 0 ? roundNum(amountInUsd / humanAmount, 8) : null);
+  const defiLlamaPriceUsd = llama ? roundNum(llama.priceUsd, 8) : null;
+  const priceUsd = dexSpotPriceUsd ?? defiLlamaPriceUsd;
+  const impactPct = s ? calcImpact(s.amountInUsd, s.amountOutUsd) : null;
+  const guide = slippageGuidance(impactPct);
+  const sources = [];
+  if (d) sources.push("kyberswap-dex");
+  if (llama) sources.push("defillama");
+  return {
+    kind: "token-price",
+    chain: q.chain,
+    chainId: CHAINS[q.chain],
+    token: q.token,
+    symbol: llama?.symbol || (q.token.toLowerCase() === NATIVE.toLowerCase() ? CHAIN_META[q.chain].nativeSymbol : null),
+    decimals,
+    quoteToken: q.quoteToken,
+    priceUsd,
+    dexSpotPriceUsd,
+    defiLlamaPriceUsd,
+    amountIn: q.amount,
+    amountOut: s?.amountOut || null,
+    amountInUsd: amountInUsd !== null ? roundNum(amountInUsd, 6) : (priceUsd && humanAmount > 0 ? roundNum(priceUsd * humanAmount, 6) : null),
+    amountOutUsd: amountOutUsd !== null ? roundNum(amountOutUsd, 6) : null,
+    priceImpactPct: impactPct,
+    liquidityStatus: guide.liquidityStatus,
+    recommendedSlippageBps: guide.recommendedSlippageBps,
+    gasUsd: s?.gasUsd !== undefined ? roundNum(Number(s.gasUsd), 6) : null,
+    router: d?.routerAddress || null,
+    sources,
+    timestamp: new Date().toISOString()
+  };
+}
+
+export async function proQuote(env, p) {
+  const q = norm(p);
+  const targetToken = q.tokenOut.toLowerCase() !== NATIVE.toLowerCase() ? q.tokenOut : (q.tokenIn.toLowerCase() !== NATIVE.toLowerCase() ? q.tokenIn : null);
+  const [d, guard] = await Promise.all([
+    route(env, q, { includeFee: true }),
+    targetToken
+      ? runTxGuard(env, "/v1/token-check", { chain: q.chain, token: targetToken })
+      : Promise.resolve({ provider: "TxGuard", ok: true, skipped: "both tokens are native", result: { verdict: "ALLOW", riskScore: 0, riskLevel: "LOW", recommendedAction: "PROCEED", reasons: [] } })
+  ]);
+  const s = d.routeSummary;
+  const impactPct = calcImpact(s.amountInUsd, s.amountOutUsd);
+  const guide = slippageGuidance(impactPct);
+  const outUsd = Number(s.amountOutUsd);
+  const gasUsd = Number(s.gasUsd);
+  const netValueUsd = Number.isFinite(outUsd) && Number.isFinite(gasUsd) ? roundNum(outUsd - gasUsd, 6) : null;
+  const verdict = guard?.ok && guard?.result?.verdict ? guard.result.verdict : "UNKNOWN";
+  return {
+    kind: "pro-quote",
+    chain: q.chain,
+    chainId: CHAINS[q.chain],
+    tokenIn: s.tokenIn,
+    tokenOut: s.tokenOut,
+    amountIn: s.amountIn,
+    amountOut: s.amountOut,
+    amountInUsd: s.amountInUsd,
+    amountOutUsd: s.amountOutUsd,
+    gasUsd: s.gasUsd,
+    netValueUsd,
+    priceImpactPct: impactPct,
+    liquidityStatus: guide.liquidityStatus,
+    recommendedSlippageBps: guide.recommendedSlippageBps,
+    slippageNote: guide.note,
+    feeBps: Number(env.FEE_BPS),
+    feeNote: "amountOut is net of the " + env.FEE_BPS + " bps service fee",
+    router: d.routerAddress,
+    safetyVerdict: verdict,
+    txguard: {
+      checkedToken: targetToken,
+      ok: !!guard.ok,
+      verdict,
+      riskScore: guard?.result?.riskScore ?? null,
+      riskLevel: guard?.result?.riskLevel ?? null,
+      recommendedAction: guard?.result?.recommendedAction ?? null,
+      reasons: guard?.result?.reasons || [],
+      ...(guard.ok ? {} : { error: guard.error || ("HTTP " + guard.status) })
+    },
+    nextStep: {
+      endpoint: "POST /v1/safe-build",
+      price: "$0.005 USDC (x402 Base)",
+      note: "Build unsigned swap calldata with live pre-sign tx simulation & automatic BLOCK protection."
+    },
+    timestamp: new Date().toISOString()
+  };
+}
+
+export async function safeBuild(env, p) {
+  const q = norm(p);
+  if (!isAddr(p?.sender)) throw new BadInput("sender (the wallet that will sign) is required");
+  const recipient = isAddr(p.recipient) ? p.recipient : p.sender;
+  const slip = Math.min(Math.max(parseInt(p.slippageBps ?? 50, 10) || 50, 1), 2000);
+  const d = await route(env, q, { includeFee: true });
+  const r = await kfetch(KS + "/" + q.chain + "/api/v1/route/build", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-client-id": env.CLIENT_ID || "swaprail", "user-agent": "swaprail/" + VERSION, "accept": "application/json" },
+    body: JSON.stringify({ routeSummary: d.routeSummary, sender: p.sender, recipient, slippageTolerance: slip, source: env.CLIENT_ID || "swaprail", enableGasEstimation: false })
+  });
+  const j = await r.json();
+  if (j.code !== 0 || !j.data) throw new Error("build failed: " + (j.message || r.status));
+  const native = q.tokenIn.toLowerCase() === NATIVE.toLowerCase();
+  const tx = { from: p.sender, to: j.data.routerAddress, data: j.data.data, value: native ? q.amountIn : "0" };
+  const targetToken = q.tokenOut.toLowerCase() !== NATIVE.toLowerCase() ? q.tokenOut : null;
+  const [txCheck, tokenCheck] = await Promise.all([
+    runTxGuard(env, "/v1/verdict", { chain: q.chain, from: tx.from, to: tx.to, data: tx.data, value: tx.value }),
+    targetToken
+      ? runTxGuard(env, "/v1/token-check", { chain: q.chain, token: targetToken })
+      : Promise.resolve({ provider: "TxGuard", ok: true, skipped: "tokenOut is native", result: { verdict: "ALLOW", riskScore: 0, riskLevel: "LOW", reasons: [] } })
+  ]);
+  const vTx = txCheck?.ok ? txCheck?.result?.verdict : null;
+  const vTok = tokenCheck?.ok ? tokenCheck?.result?.verdict : null;
+  let safetyVerdict = "UNKNOWN";
+  if (vTx === "BLOCK" || vTok === "BLOCK") safetyVerdict = "BLOCK";
+  else if (vTx === "WARN" || vTok === "WARN") safetyVerdict = "WARN";
+  else if (vTx === "ALLOW" || vTok === "ALLOW") safetyVerdict = "ALLOW";
+
+  const isBlocked = safetyVerdict === "BLOCK";
+  const impactPct = calcImpact(d.routeSummary?.amountInUsd, j.data.amountOutUsd);
+  const guide = slippageGuidance(impactPct);
+  const out = {
+    kind: "safe-build",
+    chain: q.chain,
+    chainId: CHAINS[q.chain],
+    safetyVerdict,
+    safeToSign: !isBlocked && safetyVerdict !== "UNKNOWN",
+    txOmitted: isBlocked,
+    ...(isBlocked ? { omittedReason: "TxGuard returned BLOCK verdict; unsignedTx omitted for wallet safety." } : {
+      unsignedTx: tx,
+      approval: native ? null : { token: q.tokenIn, spender: j.data.routerAddress, amount: q.amountIn, note: "ERC-20 approve(spender, amount) must be confirmed before sending unsignedTx" }
+    }),
+    amountIn: j.data.amountIn,
+    amountOut: j.data.amountOut,
+    amountOutUsd: j.data.amountOutUsd,
+    gasUsd: d.routeSummary?.gasUsd ?? null,
+    priceImpactPct: impactPct,
+    recommendedSlippageBps: guide.recommendedSlippageBps,
+    slippageBps: slip,
+    feeBps: Number(env.FEE_BPS),
+    router: j.data.routerAddress,
+    txguard: {
+      txSimulation: {
+        ok: !!txCheck.ok,
+        verdict: vTx || "UNKNOWN",
+        riskScore: txCheck?.result?.riskScore ?? null,
+        riskLevel: txCheck?.result?.riskLevel ?? null,
+        reasons: txCheck?.result?.reasons || [],
+        ...(txCheck.ok ? {} : { error: txCheck.error || ("HTTP " + txCheck.status) })
+      },
+      tokenCheck: {
+        checkedToken: targetToken,
+        ok: !!tokenCheck.ok,
+        verdict: vTok || "UNKNOWN",
+        riskScore: tokenCheck?.result?.riskScore ?? null,
+        riskLevel: tokenCheck?.result?.riskLevel ?? null,
+        reasons: tokenCheck?.result?.reasons || [],
+        ...(tokenCheck.ok ? {} : { error: tokenCheck.error || ("HTTP " + tokenCheck.status) })
+      }
+    },
+    note: isBlocked
+      ? "BLOCKED by TxGuard pre-sign safety check. Do NOT sign this swap."
+      : "Unsigned transaction verified by TxGuard. SwapRail never holds funds. Sign and send from 'sender'. Quote valid for ~1 minute.",
+    timestamp: new Date().toISOString()
+  };
+  return out;
+}
+
+// ---------- x402 v2 Payment Engine ----------
+export const X402_RES = {
+  tokenPrice: {
+    key: "tokenPrice",
+    path: "/v1/token-price",
+    price: "2000",
+    priceUsd: "0.002",
+    priceLabel: "$0.002 USDC on Base",
+    descr: "Multi-chain live DEX spot price, USD value (KyberSwap + DeFiLlama), and liquidity/price-impact check across 10 EVM chains.",
+    tags: ["defi", "price", "dex", "evm", "swap"],
+    schema: {
+      type: "object",
+      required: ["token"],
+      properties: {
+        chain: { type: "string", default: "base" },
+        token: { type: "string", description: "0x address or 'native'" },
+        amount: { type: "string", description: "optional base units" },
+        quoteToken: { type: "string", description: "optional quote token 0x" }
+      }
+    },
+    example: { chain: "base", token: "native" },
+    outputExample: { kind: "token-price", chain: "base", priceUsd: 3420.15, liquidityStatus: "DEEP", priceImpactPct: 0.08, sources: ["kyberswap-dex", "defillama"] },
+    validate: (b) => normTokenPriceInput(b),
+    run: (b, env) => tokenPrice(env, b)
+  },
+  proQuote: {
+    key: "proQuote",
+    path: "/v1/pro-quote",
+    price: "2000",
+    priceUsd: "0.002",
+    priceLabel: "$0.002 USDC on Base",
+    descr: "Best-route EVM swap quote + automatic live TxGuard token safety verdict + gas USD estimate & slippage guidance in one call.",
+    tags: ["defi", "swap", "quote", "security", "evm"],
+    schema: {
+      type: "object",
+      required: ["tokenIn", "tokenOut", "amountIn"],
+      properties: {
+        chain: { type: "string", default: "base" },
+        tokenIn: { type: "string", description: "0x address or 'native'" },
+        tokenOut: { type: "string", description: "0x address or 'native'" },
+        amountIn: { type: "string", description: "amount in base units" }
+      }
+    },
+    example: { chain: "base", tokenIn: "native", tokenOut: USDC_BASE, amountIn: "10000000000000000" },
+    outputExample: { kind: "pro-quote", chain: "base", amountOut: "34150000", safetyVerdict: "ALLOW", recommendedSlippageBps: 50, feeBps: 15 },
+    validate: (b) => norm(b),
+    run: (b, env) => proQuote(env, b)
+  },
+  safeBuild: {
+    key: "safeBuild",
+    path: "/v1/safe-build",
+    price: "5000",
+    priceUsd: "0.005",
+    priceLabel: "$0.005 USDC on Base",
+    descr: "Non-custodial unsigned swap calldata (0.15% fee) + live TxGuard pre-sign tx simulation & honeypot verdict; omits unsignedTx if BLOCK.",
+    tags: ["defi", "swap", "calldata", "security", "evm"],
+    schema: {
+      type: "object",
+      required: ["tokenIn", "tokenOut", "amountIn", "sender"],
+      properties: {
+        chain: { type: "string", default: "base" },
+        tokenIn: { type: "string" },
+        tokenOut: { type: "string" },
+        amountIn: { type: "string" },
+        sender: { type: "string" },
+        recipient: { type: "string" },
+        slippageBps: { type: "integer", default: 50 }
+      }
+    },
+    example: { chain: "base", tokenIn: "native", tokenOut: USDC_BASE, amountIn: "10000000000000000", sender: DEFAULT_PAY_TO },
+    outputExample: { kind: "safe-build", chain: "base", safetyVerdict: "ALLOW", safeToSign: true, txOmitted: false, feeBps: 15 },
+    validate: (b) => { norm(b); if (!isAddr(b?.sender)) throw new BadInput("sender (the wallet that will sign) is required"); },
+    run: (b, env) => safeBuild(env, b)
+  }
+};
+
+const ALL_X402 = [X402_RES.tokenPrice, X402_RES.proQuote, X402_RES.safeBuild];
+
+function compactSchema(s, depth = 0) {
+  if (!s || typeof s !== "object") return s;
+  const out = {};
+  if (s.type) out.type = s.type;
+  if (s.required && depth === 0) out.required = s.required;
+  if (s.enum) out.enum = s.enum;
+  if (s.properties && typeof s.properties === "object" && depth < 1) {
+    out.properties = {};
+    for (const [k, v] of Object.entries(s.properties)) out.properties[k] = compactSchema(v, depth + 1);
+  }
+  return out;
+}
+
+function bazaarSchema(body) {
+  return {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    type: "object",
+    required: ["input"],
+    properties: {
+      input: {
+        type: "object",
+        required: ["type", "method"],
+        properties: {
+          type: { type: "string", const: "http" },
+          method: { type: "string", enum: ["POST"] },
+          bodyType: { type: "string", enum: ["json"] },
+          body
+        }
+      },
+      output: { type: "object", properties: { type: { type: "string" }, example: {} } }
+    }
+  };
+}
+
+export function buildReqs(env, origin, v, R) {
+  const payTo = payToOf(env);
+  if (v === 2) {
+    return {
+      scheme: "exact",
+      network: "eip155:8453",
+      amount: R.price,
+      asset: USDC_BASE,
+      payTo,
+      maxTimeoutSeconds: 120,
+      extra: { name: "USD Coin", version: "2" }
+    };
+  }
+  return {
+    scheme: "exact",
+    network: "base",
+    maxAmountRequired: R.price,
+    resource: origin + R.path,
+    description: R.descr,
+    mimeType: "application/json",
+    payTo,
+    maxTimeoutSeconds: 120,
+    asset: USDC_BASE,
+    discoverable: true,
+    outputSchema: {
+      input: { type: "http", method: "POST", bodyType: "json", bodyFields: compactSchema(R.schema).properties },
+      output: R.outputExample
+    },
+    extra: { name: "USD Coin", version: "2" }
+  };
+}
+
+export function paymentRequired(env, origin, err, R) {
+  const pr2 = {
+    x402Version: 2,
+    error: err,
+    resource: { url: origin + R.path, description: R.descr, mimeType: "application/json", serviceName: "SwapRail", tags: R.tags, iconUrl: origin + "/logo-400.png" },
+    accepts: [buildReqs(env, origin, 2, R)],
+    extensions: {
+      bazaar: {
+        info: {
+          discoverable: true,
+          input: { type: "http", method: "POST", bodyType: "json", body: R.example },
+          output: { type: "json", example: R.outputExample }
+        },
+        schema: bazaarSchema(compactSchema(R.schema))
+      }
+    }
+  };
+  const body402 = {
+    x402Version: 1,
+    error: err,
+    accepts: [buildReqs(env, origin, 1, R)],
+    price: R.priceLabel,
+    facilitator: FACILITATOR,
+    x402Guide: origin + "/x402",
+    guarantee: "Pay-after-success: verified first, computed, then settled. Never charged if the check fails.",
+    example_body: R.example,
+    paymentRequired: pr2
+  };
+  return new Response(JSON.stringify(body402), { status: 402, headers: { "content-type": "application/json; charset=utf-8", ...CORS_HEADERS, "PAYMENT-REQUIRED": b64(pr2) } });
+}
+
+async function callFacilitator(op, v, payload, rq) {
+  const r = await fetch(FACILITATOR + "/" + op, {
+    method: "POST",
+    headers: { "content-type": "application/json", "user-agent": "swaprail/" + VERSION },
+    body: JSON.stringify({ x402Version: v, paymentPayload: payload, paymentRequirements: rq }),
+    signal: AbortSignal.timeout(op === "settle" ? 30000 : 15000)
+  });
+  try { return await r.json(); } catch { return { error: "facilitator HTTP " + r.status }; }
+}
+
+function payStr(v) {
+  if (v === undefined || v === null || v === "") return null;
+  if (typeof v === "object") { try { return JSON.stringify(v); } catch { return null; } }
+  return String(v);
+}
+
+export async function handlePaid(env, origin, body, sig2, sig1, R) {
+  if (!sig2 && !sig1) return paymentRequired(env, origin, "PAYMENT-SIGNATURE header is required", R);
+  let payload;
+  try {
+    const raw = String(sig2 || sig1).trim();
+    payload = raw.startsWith("{") ? JSON.parse(raw) : unb64(raw);
+  } catch {
+    return paymentRequired(env, origin, "malformed payment header", R);
+  }
+  const v = payload?.x402Version === 1 || payload?.x402Version === 2 ? payload.x402Version : (sig2 ? 2 : 1);
+  const rq = buildReqs(env, origin, v, R);
+  const ver = await callFacilitator("verify", v, payload, rq);
+  if (!ver?.isValid) {
+    return paymentRequired(env, origin, "payment invalid: " + (ver?.invalidReason || ver?.error || "verification failed"), R);
+  }
+  try {
+    R.validate(body);
+  } catch (e) {
+    return J({ error: String(e.message || e), charged: false, note: "Invalid input; payment was NOT settled." }, 400);
+  }
+  let res;
+  try {
+    res = await R.run(body, env);
+  } catch (e) {
+    return J({ error: String(e.message || e), charged: false, note: "Computation failed; payment was NOT settled." }, e instanceof BadInput ? 400 : 500);
+  }
+  const st = await callFacilitator("settle", v, payload, rq);
+  const sresp = { success: !!st?.success, transaction: st?.transaction || "", network: st?.network || rq.network, payer: st?.payer || ver.payer || "" };
+  if (!st?.success) {
+    return paymentRequired(env, origin, "settlement failed: " + (st?.errorReason || st?.error || "unknown"), R);
+  }
+  res.billing = { paid: true, method: "x402", priceUsd: R.priceUsd, settlement: sresp };
+  const enc = b64(sresp);
+  return J(res, 200, { "PAYMENT-RESPONSE": enc, "X-PAYMENT-RESPONSE": enc });
+}
+
+export function buildWellKnownX402(env, origin) {
+  const acceptsV2 = ALL_X402.map((R) => ({ ...buildReqs(env, origin, 2, R), resource: origin + R.path, description: R.descr, mimeType: "application/json" }));
+  return {
+    version: 1,
+    x402Version: 2,
+    serviceName: "SwapRail",
+    description: "Non-custodial best-price EVM token swaps & x402 DeFi intelligence across 10 chains with live TxGuard pre-sign safety.",
+    accepts: acceptsV2,
+    payTo: payToOf(env),
+    asset: USDC_BASE,
+    network: "base",
+    networkId: "eip155:8453",
+    facilitator: FACILITATOR,
+    x402Guide: origin + "/x402",
+    pricingCatalog: origin + "/v1/pricing",
+    skill: origin + "/skill.md",
+    openapi: origin + "/openapi.json",
+    mcpServerCard: origin + "/.well-known/mcp/server-card.json",
+    resources: ALL_X402.map((R) => origin + R.path),
+    endpoints: ALL_X402.map((R, i) => ({
+      resource: origin + R.path,
+      url: origin + R.path,
+      method: "POST",
+      description: R.descr,
+      mimeType: "application/json",
+      price: R.priceLabel,
+      priceUsd: R.priceUsd,
+      maxAmountRequired: R.price,
+      network: "base",
+      accepts: [acceptsV2[i]],
+      outputSchema: {
+        input: { type: "http", method: "POST", bodyType: "json", bodyFields: compactSchema(R.schema).properties },
+        output: R.outputExample
+      }
+    })),
+    instructions: "3 micro-priced x402 v2 endpoints on Base USDC (verify -> compute -> settle): POST /v1/token-price ($0.002), POST /v1/pro-quote ($0.002), POST /v1/safe-build ($0.005). Free endpoints: /v1/quote, /v1/build, /v1/chains, /mcp."
+  };
+}
+
+export function buildPricingCatalog(env, origin) {
+  return {
+    service: "SwapRail",
+    version: VERSION,
+    protocol: "x402",
+    x402Version: 2,
+    network: "eip155:8453",
+    asset: USDC_BASE,
+    currency: "USDC",
+    payTo: payToOf(env),
+    facilitator: FACILITATOR,
+    guarantee: "Pay-after-success: payment is verified first, computation runs, and settlement happens only on success.",
+    freeEndpoints: [
+      { method: "GET/POST", path: "/v1/quote", description: "Best-price swap quote across 10 EVM chains (0.15% on-chain swap fee when executed)" },
+      { method: "POST", path: "/v1/build", description: "Unsigned swap calldata + ERC-20 approval (0.15% on-chain swap fee when executed)" },
+      { method: "GET", path: "/v1/chains", description: "List all 10 supported EVM chains" },
+      { method: "POST", path: "/mcp", description: "Streamable HTTP MCP server (6 tools)" }
+    ],
+    paidEndpoints: ALL_X402.map((R) => ({
+      method: "POST",
+      path: R.path,
+      url: origin + R.path,
+      priceUsd: R.priceUsd,
+      amountAtomic: R.price,
+      priceLabel: R.priceLabel,
+      description: R.descr,
+      exampleBody: R.example,
+      outputExample: R.outputExample
+    }))
+  };
+}
+
+function buildX402Html(env, origin) {
+  const rows = ALL_X402.map((R) =>
+    "<tr><td><code>POST " + R.path + "</code></td><td><strong>$" + R.priceUsd + " USDC</strong></td><td>" + R.descr + "</td></tr>"
+  ).join("");
+  const curlEx = [
+    "curl -i -X POST " + origin + "/v1/token-price \\",
+    "  -H 'content-type: application/json' \\",
+    "  -d '{\"chain\":\"base\",\"token\":\"native\"}'"
+  ].join("\n");
+  const jsEx = [
+    "import { wrapFetchWithPayment } from '@x402/fetch';",
+    "const fetchPay = wrapFetchWithPayment(fetch, signer);",
+    "const res = await fetchPay('" + origin + "/v1/safe-build', {",
+    "  method: 'POST',",
+    "  headers: { 'content-type': 'application/json' },",
+    "  body: JSON.stringify({ chain: 'base', tokenIn: 'native', tokenOut: '" + USDC_BASE + "', amountIn: '10000000000000000', sender: wallet.address })",
+    "});",
+    "console.log(await res.json());"
+  ].join("\n");
+  return [
+    "<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>",
+    "<title>SwapRail x402 API — Micro-Priced Multi-Chain DEX &amp; Safe Swap Endpoints</title>",
+    "<style>body{font-family:system-ui,-apple-system,sans-serif;max-width:860px;margin:2rem auto;padding:0 1rem;line-height:1.6;color:#111}code,pre{background:#f4f4f6;padding:.15rem .35rem;border-radius:4px}pre{padding:1rem;overflow-x:auto}table{width:100%;border-collapse:collapse;margin:1rem 0}th,td{border:1px solid #ddd;padding:.6rem;text-align:left}th{background:#fafafa}</style>",
+    "</head><body><h1>SwapRail x402 v2 API (v" + VERSION + ")</h1>",
+    "<p>Micro-priced Base USDC x402 endpoints for AI agents: multi-chain DEX spot prices, TxGuard-verified swap quotes, and safe unsigned swap calldata across 10 EVM chains. Pay-after-success via PayAI facilitator.</p>",
+    "<table><thead><tr><th>Endpoint</th><th>Price (Base USDC)</th><th>What you get</th></tr></thead><tbody>" + rows + "</tbody></table>",
+    "<h2>Payment Details</h2><ul>",
+    "<li><strong>Protocol:</strong> x402 v2 (<code>PAYMENT-REQUIRED</code> / <code>PAYMENT-SIGNATURE</code>) &amp; v1 (<code>X-PAYMENT</code>)</li>",
+    "<li><strong>Network:</strong> Base (<code>eip155:8453</code>) — USDC <code>" + USDC_BASE + "</code></li>",
+    "<li><strong>PayTo:</strong> <code>" + payToOf(env) + "</code></li>",
+    "<li><strong>Facilitator:</strong> <code>" + FACILITATOR + "</code></li>",
+    "<li><strong>Discovery:</strong> <a href='/.well-known/x402'>/.well-known/x402</a> | <a href='/v1/pricing'>/v1/pricing</a> | <a href='/openapi.json'>/openapi.json</a> | <a href='/x402?format=json'>JSON catalog</a></li>",
+    "</ul><h2>Quickstart (curl)</h2><pre>" + curlEx + "</pre>",
+    "<h2>Quickstart (JavaScript / @x402/fetch)</h2><pre>" + jsEx + "</pre>",
+    "</body></html>"
+  ].join("");
+}
+
 export function listChains(env) {
   return {
-    chains: Object.entries(CHAIN_META).map(([name, meta]) => ({ name, ...meta })),
+    chains: Object.entries(CHAIN_META).map(([name, meta]) => ({ name, chainId: meta.chainId, nativeSymbol: meta.nativeSymbol, usdc: meta.usdc })),
     feeBps: Number(env.FEE_BPS),
     custody: "none",
-    engine: "KyberSwap aggregator"
+    engine: "KyberSwap aggregator",
+    x402: { enabled: true, version: 2, network: "eip155:8453", asset: USDC_BASE, discovery: "/.well-known/x402" }
   };
 }
 
 export function buildOpenApi(origin) {
+  const xpay = (amount) => ({ protocols: [{ x402: {} }], price: { mode: "fixed", currency: "USD", amount }, network: "eip155:8453", asset: USDC_BASE });
   return {
     openapi: "3.1.0",
     info: {
       title: "SwapRail API",
       version: VERSION,
-      description: "Non-custodial best-price token swaps across 10 EVM chains for AI agents and people. Powered by KyberSwap aggregator. No account or API key required; 0.15% fee included in executed swaps. Optional TxGuard pre-sign safety precheck.",
+      description: "Non-custodial best-price token swaps and x402 v2 DeFi intelligence across 10 EVM chains for AI agents and people. Powered by KyberSwap aggregator + live TxGuard pre-sign safety.",
       license: { name: "MIT", url: "https://github.com/idioma/swaprail/blob/main/LICENSE" }
     },
     servers: [{ url: origin, description: "Production Cloudflare Worker" }],
     paths: {
       "/health": { get: { operationId: "health", summary: "Service health check", responses: { "200": { description: "OK" } } } },
-      "/v1/info": { get: { operationId: "info", summary: "Service metadata, supported chains, fee, and discovery links", responses: { "200": { description: "Service info" } } } },
+      "/v1/info": { get: { operationId: "info", summary: "Service metadata, supported chains, fee, x402, and discovery links", responses: { "200": { description: "Service info" } } } },
       "/v1/chains": { get: { operationId: "chains", summary: "List supported EVM chains with chain IDs and native symbols", responses: { "200": { description: "Chain list" } } } },
+      "/v1/pricing": { get: { operationId: "pricing", summary: "Free & x402 paid endpoint pricing catalog", responses: { "200": { description: "Pricing catalog" } } } },
       "/v1/quote": {
         get: {
           operationId: "quoteGet",
@@ -221,11 +842,39 @@ export function buildOpenApi(origin) {
           responses: { "200": { description: "Unsigned tx, approval info, and TxGuard preflight payload" }, "400": { description: "Validation or build error" } }
         }
       },
+      "/v1/token-price": {
+        post: {
+          operationId: "tokenPrice",
+          summary: "Multi-chain live DEX spot price, DeFiLlama USD value, and liquidity/impact check ($0.002 USDC via x402)",
+          "x-payment-info": xpay("0.002000"),
+          requestBody: { required: true, content: { "application/json": { schema: X402_RES.tokenPrice.schema, example: X402_RES.tokenPrice.example } } },
+          responses: { "200": { description: "Live token price and liquidity/impact report" }, "402": { description: "x402 Payment Required ($0.002 USDC on Base)" } }
+        }
+      },
+      "/v1/pro-quote": {
+        post: {
+          operationId: "proQuote",
+          summary: "Best-route swap quote + automatic live TxGuard safety verdict + gas & slippage guidance ($0.002 USDC via x402)",
+          "x-payment-info": xpay("0.002000"),
+          requestBody: { required: true, content: { "application/json": { schema: X402_RES.proQuote.schema, example: X402_RES.proQuote.example } } },
+          responses: { "200": { description: "Pro swap quote with live TxGuard verdict and slippage guidance" }, "402": { description: "x402 Payment Required ($0.002 USDC on Base)" } }
+        }
+      },
+      "/v1/safe-build": {
+        post: {
+          operationId: "safeBuild",
+          summary: "Unsigned swap calldata + live TxGuard pre-sign simulation & honeypot check; omits unsignedTx on BLOCK ($0.005 USDC via x402)",
+          "x-payment-info": xpay("0.005000"),
+          requestBody: { required: true, content: { "application/json": { schema: X402_RES.safeBuild.schema, example: X402_RES.safeBuild.example } } },
+          responses: { "200": { description: "Verified unsigned swap transaction (or safe omission if BLOCK)" }, "402": { description: "x402 Payment Required ($0.005 USDC on Base)" } }
+        }
+      },
       "/mcp": {
         post: {
           operationId: "mcpJsonRpc",
-          summary: "MCP Streamable HTTP JSON-RPC 2.0 endpoint (tools: swap_quote, swap_build, swap_chains)",
-          responses: { "200": { description: "JSON-RPC 2.0 response" }, "202": { description: "Notification accepted" } }
+          summary: "Streamable HTTP MCP endpoint (JSON-RPC 2.0)",
+          requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["jsonrpc", "method"], properties: { jsonrpc: { type: "string", const: "2.0" }, id: {}, method: { type: "string" }, params: { type: "object" } } } } } },
+          responses: { "200": { description: "JSON-RPC response" }, "202": { description: "Notification accepted" } }
         }
       }
     }
@@ -235,27 +884,30 @@ export function buildOpenApi(origin) {
 export function buildApisJson(origin) {
   return {
     name: "SwapRail",
-    description: "Non-custodial best-price DEX swap aggregator across 10 EVM chains for AI agents and developers (MCP + REST). No API key required.",
+    description: "Non-custodial best-price EVM token swaps and micro-priced x402 v2 DeFi endpoints across 10 chains for AI agents. MCP + REST + x402, no API key.",
+    image: origin + "/logo-400.png",
     url: origin + "/apis.json",
     created: "2026-12-16",
     modified: "2026-12-26",
     specificationVersion: "0.18",
-    tags: ["defi", "dex", "swap", "evm", "base", "mcp", "ai-agents", "non-custodial", "kyberswap"],
+    tags: ["defi", "dex", "swap", "evm", "base", "x402", "mcp", "ai-agents", "non-custodial", "kyberswap"],
     apis: [
       {
-        name: "SwapRail DEX Aggregator API",
-        description: "Quote and build unsigned best-price EVM token swap transactions across 10 chains with optional TxGuard pre-sign safety checks.",
+        name: "SwapRail DEX Aggregator & x402 API",
+        description: "Quote and build unsigned best-price EVM token swap transactions across 10 chains, plus 3 micro-priced x402 v2 endpoints (/v1/token-price, /v1/pro-quote, /v1/safe-build) with live TxGuard safety checks.",
         humanURL: origin,
         baseURL: origin,
         version: VERSION,
-        tags: ["defi", "swap", "mcp", "evm"],
+        tags: ["defi", "swap", "x402", "mcp", "evm"],
         properties: [
           { type: "OpenAPI", url: origin + "/openapi.json" },
+          { type: "Pricing", url: origin + "/.well-known/x402.json" },
           { type: "MCP", url: origin + "/mcp" },
           { type: "MCPServerCard", url: origin + "/.well-known/mcp/server-card.json" },
           { type: "A2AAgentCard", url: origin + "/.well-known/agent-card.json" },
           { type: "LLMsTxt", url: origin + "/llms.txt" },
           { type: "Skill", url: origin + "/skill.md" },
+          { type: "X-x402Guide", url: origin + "/x402" },
           { type: "X-Repository", url: "https://github.com/idioma/swaprail" },
           { type: "X-CompanionSecurityAPI", url: TXGUARD_BASE + "/apis.json" }
         ]
@@ -301,12 +953,71 @@ export const TOOLS = [
   },
   {
     name: "swap_chains",
-    description: "List all 10 supported EVM chains (chainId, native symbol), service fee bps, and custody model.",
+    description: "List all 10 supported EVM chains (chainId, native symbol, canonical USDC), service fee bps, and x402 discovery.",
     inputSchema: { type: "object", properties: {} }
+  },
+  {
+    name: "swap_token_price",
+    description: "Paid x402 ($0.002 USDC on Base): Multi-chain live DEX spot price, DeFiLlama USD value, and liquidity/price-impact check across 10 EVM chains. Pass x402_payment (or omit to receive x402 payment requirements).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        chain: { type: "string", default: "base", enum: Object.keys(CHAINS) },
+        token: { type: "string", description: "token 0x address or 'native'" },
+        amount: { type: "string", description: "optional amount in base units" },
+        quoteToken: { type: "string", description: "optional quote token 0x address" },
+        x402_payment: { description: "Base64/JSON string or PaymentPayload object for x402 ($0.002 USDC on Base)" }
+      },
+      required: ["token"]
+    }
+  },
+  {
+    name: "swap_pro_quote",
+    description: "Paid x402 ($0.002 USDC on Base): Best-route swap quote + automatic live TxGuard token safety verdict + gas USD estimate & slippage guidance in one call. Pass x402_payment (or omit to receive x402 payment requirements).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        chain: { type: "string", default: "base", enum: Object.keys(CHAINS) },
+        tokenIn: { type: "string", description: "token 0x address or 'native'" },
+        tokenOut: { type: "string", description: "token 0x address or 'native'" },
+        amountIn: { type: "string", description: "amount in base units (wei)" },
+        x402_payment: { description: "Base64/JSON string or PaymentPayload object for x402 ($0.002 USDC on Base)" }
+      },
+      required: ["tokenIn", "tokenOut", "amountIn"]
+    }
+  },
+  {
+    name: "swap_safe_build",
+    description: "Paid x402 ($0.005 USDC on Base): Build unsigned swap calldata (0.15% fee) + live TxGuard pre-sign tx simulation & honeypot check; automatically omits unsignedTx if BLOCK. Pass x402_payment (or omit to receive x402 payment requirements).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        chain: { type: "string", default: "base", enum: Object.keys(CHAINS) },
+        tokenIn: { type: "string" },
+        tokenOut: { type: "string" },
+        amountIn: { type: "string" },
+        sender: { type: "string", description: "wallet 0x address that will sign" },
+        recipient: { type: "string", description: "optional recipient 0x address" },
+        slippageBps: { type: "number", default: 50, description: "slippage tolerance in bps (1-2000)" },
+        x402_payment: { description: "Base64/JSON string or PaymentPayload object for x402 ($0.005 USDC on Base)" }
+      },
+      required: ["tokenIn", "tokenOut", "amountIn", "sender"]
+    }
   }
 ];
 
-async function mcp(env, req) {
+async function mcpPaidCall(env, origin, args, R, ok) {
+  const sig = payStr(args?.x402_payment);
+  const resp = await handlePaid(env, origin, args || {}, sig, null, R);
+  const data = await resp.json();
+  return ok({
+    content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
+    structuredContent: data,
+    isError: resp.status !== 200
+  });
+}
+
+async function mcp(env, req, origin) {
   const m = await req.json().catch(() => null);
   if (!m) return J({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } }, 400);
   const ok = (result) => J({ jsonrpc: "2.0", id: m.id, result });
@@ -316,47 +1027,91 @@ async function mcp(env, req) {
   if (m.method === "tools/list") return ok({ tools: TOOLS });
   if (m.method === "tools/call") {
     try {
-      const a = m.params?.arguments || {};
-      let out = null;
-      if (m.params?.name === "swap_quote") out = await quote(env, a);
-      else if (m.params?.name === "swap_build") out = await build(env, a);
-      else if (m.params?.name === "swap_chains") out = listChains(env);
-      if (!out) return J({ jsonrpc: "2.0", id: m.id, error: { code: -32602, message: "unknown tool" } });
-      return ok({ content: [{ type: "text", text: JSON.stringify(out) }], structuredContent: out });
+      const name = m.params?.name;
+      const args = m.params?.arguments || {};
+      if (name === "swap_token_price") return await mcpPaidCall(env, origin, args, X402_RES.tokenPrice, ok);
+      if (name === "swap_pro_quote") return await mcpPaidCall(env, origin, args, X402_RES.proQuote, ok);
+      if (name === "swap_safe_build") return await mcpPaidCall(env, origin, args, X402_RES.safeBuild, ok);
+      let res;
+      if (name === "swap_quote") res = await quote(env, args);
+      else if (name === "swap_build") res = await build(env, args);
+      else if (name === "swap_chains") res = listChains(env);
+      else return J({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "unknown tool: " + name } });
+      return ok({ content: [{ type: "text", text: JSON.stringify(res, null, 2) }], structuredContent: res });
     } catch (e) {
-      return ok({ content: [{ type: "text", text: String(e.message || e) }], isError: true });
+      return ok({ content: [{ type: "text", text: "Error: " + (e.message || e) }], isError: true });
     }
   }
-  return J({ jsonrpc: "2.0", id: m.id ?? null, error: { code: -32601, message: "method not found" } });
+  return J({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "method not found" } });
+}
+
+async function readBodyOrQuery(req, url) {
+  if (req.method === "POST") {
+    const text = await req.text();
+    if (!text.trim()) return {};
+    try { return JSON.parse(text); } catch { throw new BadInput("invalid JSON body"); }
+  }
+  return Object.fromEntries(url.searchParams);
 }
 
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    const origin = url.origin;
     if (req.method === "OPTIONS") return J({});
     try {
-      if (url.pathname === "/mcp" && req.method === "POST") return await mcp(env, req);
-      if (url.pathname === "/v1/quote") return J(await quote(env, req.method === "POST" ? await req.json() : Object.fromEntries(url.searchParams)));
-      if (url.pathname === "/v1/build") return J(await build(env, req.method === "POST" ? await req.json() : Object.fromEntries(url.searchParams)));
+      if (url.pathname === "/mcp" && req.method === "POST") return await mcp(env, req, origin);
+      if (url.pathname === "/v1/quote") return J(await quote(env, await readBodyOrQuery(req, url)));
+      if (url.pathname === "/v1/build") return J(await build(env, await readBodyOrQuery(req, url)));
       if (url.pathname === "/v1/chains") return J(listChains(env));
+      if (url.pathname === "/v1/pricing") return J(buildPricingCatalog(env, origin));
+      if (url.pathname === "/v1/token-price" || url.pathname === "/v1/pro-quote" || url.pathname === "/v1/safe-build") {
+        const R = url.pathname === "/v1/token-price" ? X402_RES.tokenPrice : (url.pathname === "/v1/pro-quote" ? X402_RES.proQuote : X402_RES.safeBuild);
+        const sig2 = req.headers.get("payment-signature");
+        const sig1 = req.headers.get("x-payment");
+        if (!sig2 && !sig1) return paymentRequired(env, origin, "PAYMENT-SIGNATURE header is required", R);
+        const body = await readBodyOrQuery(req, url);
+        return await handlePaid(env, origin, body, sig2, sig1, R);
+      }
+      if (url.pathname === "/.well-known/x402" || url.pathname === "/.well-known/x402.json") {
+        return J(buildWellKnownX402(env, origin));
+      }
+      if (url.pathname === "/x402") {
+        const accept = (req.headers.get("accept") || "").toLowerCase();
+        const wantJson = url.searchParams.get("format") === "json" || (accept.includes("application/json") && !accept.includes("text/html"));
+        if (wantJson) return J(buildPricingCatalog(env, origin));
+        return H(buildX402Html(env, origin));
+      }
       if (url.pathname === "/health") return J({ ok: true, version: VERSION });
       if (url.pathname === "/v1/info") return J({
         name: "SwapRail", version: VERSION, chains: Object.keys(CHAINS),
         feeBps: Number(env.FEE_BPS), feeReceiver: env.FEE_RECEIVER,
+        payTo: payToOf(env),
         engine: "KyberSwap aggregator", custody: "none",
-        mcp: url.origin + "/mcp",
-        openapi: url.origin + "/openapi.json",
-        apisJson: url.origin + "/apis.json",
-        llmsTxt: url.origin + "/llms.txt",
-        skillMd: url.origin + "/skill.md",
-        agentCard: url.origin + "/.well-known/agent-card.json",
-        mcpServerCard: url.origin + "/.well-known/mcp/server-card.json",
+        mcp: origin + "/mcp",
+        openapi: origin + "/openapi.json",
+        apisJson: origin + "/apis.json",
+        llmsTxt: origin + "/llms.txt",
+        skillMd: origin + "/skill.md",
+        agentCard: origin + "/.well-known/agent-card.json",
+        mcpServerCard: origin + "/.well-known/mcp/server-card.json",
+        x402: {
+          version: 2,
+          network: "eip155:8453",
+          asset: USDC_BASE,
+          payTo: payToOf(env),
+          facilitator: FACILITATOR,
+          discovery: origin + "/.well-known/x402",
+          guide: origin + "/x402",
+          pricing: origin + "/v1/pricing",
+          endpoints: ALL_X402.map((R) => ({ path: R.path, priceUsd: R.priceUsd }))
+        },
         txguard: { url: TXGUARD_BASE, verdict: TXGUARD_BASE + "/v1/verdict", tokenCheck: TXGUARD_BASE + "/v1/token-check", docs: TXGUARD_BASE + "/llms.txt" }
       });
-      if (url.pathname === "/openapi.json") return J(buildOpenApi(url.origin));
-      if (url.pathname === "/apis.json" || url.pathname === "/.well-known/apis.json") return J(buildApisJson(url.origin));
+      if (url.pathname === "/openapi.json") return J(buildOpenApi(origin));
+      if (url.pathname === "/apis.json" || url.pathname === "/.well-known/apis.json") return J(buildApisJson(origin));
       if (url.pathname === "/.well-known/agent.json") {
-        return env.ASSETS.fetch(new Request(url.origin + "/.well-known/agent-card.json", req));
+        return env.ASSETS.fetch(new Request(origin + "/.well-known/agent-card.json", req));
       }
     } catch (e) {
       return J({ error: String(e.message || e) }, 400);

@@ -2,7 +2,7 @@
   "serverInfo": {
     "name": "swaprail",
     "title": "SwapRail",
-    "version": "0.2.0"
+    "version": "0.3.0"
   },
   "transport": {
     "type": "streamable-http",
@@ -17,8 +17,22 @@
   "tools": [
     "swap_quote",
     "swap_build",
-    "swap_chains"
+    "swap_chains",
+    "swap_token_price",
+    "swap_pro_quote",
+    "swap_safe_build"
   ],
+  "authentication": {
+    "required": false,
+    "optionalPayment": {
+      "protocol": "x402",
+      "x402Version": 2,
+      "network": "eip155:8453",
+      "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      "payTo": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+      "discovery": "https://swaprail.aiutino-sfida.workers.dev/.well-known/x402"
+    }
+  },
   "documentationUrl": "https://swaprail.aiutino-sfida.workers.dev/llms.txt",
   "openapiUrl": "https://swaprail.aiutino-sfida.workers.dev/openapi.json"
 }

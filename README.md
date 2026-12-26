@@ -1,14 +1,15 @@
 # SwapRail
 
-Non-custodial best-price token swaps on 10 EVM chains, for people and AI agents. **Remote MCP server, REST API and web app. No account, no API key.**
+Non-custodial best-price token swaps and micro-priced **x402 v2** DeFi endpoints on 10 EVM chains, for people and AI agents. **Remote MCP server, REST API, x402 v2 provider, and web app. No account, no API key.**
 
 - Web app (Base): https://swaprail.aiutino-sfida.workers.dev
 - **MCP endpoint (Streamable HTTP):** `https://swaprail.aiutino-sfida.workers.dev/mcp`
+- **x402 v2 Discovery & Guide:** https://swaprail.aiutino-sfida.workers.dev/.well-known/x402 · https://swaprail.aiutino-sfida.workers.dev/x402
 - **OpenAPI 3.1:** https://swaprail.aiutino-sfida.workers.dev/openapi.json
 - **APIs.json 0.18:** https://swaprail.aiutino-sfida.workers.dev/apis.json
 - **Agent docs & skill:** https://swaprail.aiutino-sfida.workers.dev/llms.txt · https://swaprail.aiutino-sfida.workers.dev/skill.md
 - **Official MCP Registry:** `dev.workers.aiutino-sfida.swaprail/swaprail`
-- **Companion Pre-Sign Firewall:** [TxGuard](https://txguard.aiutino-sfida.workers.dev) (optional `precheck: true` built into `swap_quote` & `swap_build`)
+- **Companion Pre-Sign Firewall:** [TxGuard](https://txguard.aiutino-sfida.workers.dev) (live Cloudflare Service Binding)
 
 ## 1-Click MCP Install
 
@@ -18,39 +19,42 @@ Non-custodial best-price token swaps on 10 EVM chains, for people and AI agents.
 
 Or add to your `mcpServers` JSON config (see [llms-install.md](llms-install.md)).
 
+## x402 v2 Micro-Priced Endpoints (Base USDC, Pay-After-Success)
+
+| Endpoint | Price (Base USDC) | What You Get |
+|---|---|---|
+| `POST /v1/token-price` | **$0.002** (`2000`) | Multi-chain live DEX spot price + DeFiLlama USD value + liquidity & price-impact check across 10 EVM chains |
+| `POST /v1/pro-quote` | **$0.002** (`2000`) | Best-route swap quote + automatic live TxGuard safety verdict + gas USD & slippage guidance in one call |
+| `POST /v1/safe-build` | **$0.005** (`5000`) | Unsigned swap calldata (0.15% fee) + live TxGuard pre-sign tx simulation & honeypot verdict; **omits `unsignedTx` if `BLOCK`** |
+
+- **Network:** Base (`eip155:8453`) · **Asset:** USDC `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`
+- **PayTo:** `0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60` · **Facilitator:** `https://facilitator.payai.network`
+- **Guarantee:** Pay-after-success (verify -> compute -> settle). Never charged if computation fails.
+
 ## MCP Tools
 
-| Tool | Input | Output |
+| Tool | Pricing | Output |
 |---|---|---|
-| `swap_quote` | `chain`, `tokenIn`, `tokenOut`, `amountIn` (wei), optional `precheck` | Best aggregated `amountOut` (net of 0.15% fee), USD values, gas estimate, router, TxGuard safety metadata (+ live token check if `precheck: true`) |
-| `swap_build` | + `sender`, optional `recipient`, `slippageBps` (default 50), `precheck` | Unsigned `tx` `{from, to, data, value}`, ERC-20 `approval` if needed, TxGuard `preflight` (+ live tx verdict if `precheck: true`) |
-| `swap_chains` | *(none)* | All 10 supported EVM chains with `chainId`, `nativeSymbol`, and fee bps |
+| `swap_quote` | Free | Best aggregated `amountOut` (net of 0.15% fee), USD values, gas estimate, router, optional TxGuard `precheck` |
+| `swap_build` | Free | Unsigned `tx` `{from, to, data, value}`, ERC-20 `approval`, optional TxGuard `precheck` |
+| `swap_chains` | Free | All 10 supported EVM chains with `chainId`, `nativeSymbol`, canonical USDC, and fee bps |
+| `swap_token_price` | $0.002 x402 | Multi-chain DEX spot price + DeFiLlama USD + liquidity/impact check |
+| `swap_pro_quote` | $0.002 x402 | Best-route quote + live TxGuard safety verdict + slippage guidance |
+| `swap_safe_build` | $0.005 x402 | Unsigned swap calldata + live TxGuard simulation & honeypot check (omits `unsignedTx` on `BLOCK`) |
 
-Example:
-```bash
-curl -X POST https://swaprail.aiutino-sfida.workers.dev/mcp -H 'content-type: application/json' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"swap_quote","arguments":{"chain":"base","tokenIn":"native","tokenOut":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","amountIn":"1000000000000000","precheck":true}}}'
-```
-
-## REST API
-- `GET /v1/quote?chain=base&tokenIn=native&tokenOut=<address>&amountIn=<wei>&precheck=true`
+## Free REST API
+- `GET/POST /v1/quote?chain=base&tokenIn=native&tokenOut=<address>&amountIn=<wei>&precheck=true`
 - `POST /v1/build` JSON `{chain, tokenIn, tokenOut, amountIn, sender, recipient?, slippageBps?, precheck?}`
-- `GET /v1/chains` · `GET /v1/info` · `GET /health`
-- `GET /openapi.json` · `GET /apis.json` · `GET /.well-known/apis.json`
+- `GET /v1/chains` · `GET /v1/info` · `GET /v1/pricing` · `GET /health`
+- `GET /.well-known/x402` · `GET /x402` · `GET /openapi.json` · `GET /apis.json`
 
 Supported chains: `base`, `arbitrum`, `ethereum`, `optimism`, `polygon`, `bsc`, `avalanche`, `linea`, `scroll`, `zksync`.
 
-## Repository Contents & Local Run
-- `src/index.js`: Cloudflare Worker implementing MCP `/mcp`, REST `/v1/*`, OpenAPI, APIs.json, KyberSwap routing, 0.15% service fee, and optional TxGuard precheck.
-- `stdio.mjs`: Local stdio MCP server (reuses `src/index.js`, zero dependencies, Node.js 20+).
-- `Dockerfile` & `smithery.yaml`: Containerized stdio MCP server.
-- `test/swaprail.test.mjs`: Unit & integration tests (`npm test`).
-
-Run locally over stdio or test:
+## Local Run & Tests
 ```bash
 npm test
 node stdio.mjs
 ```
 
 ## Fees & Custody
-SwapRail is strictly non-custodial. A **0.15%** (`15 bps`) service fee on the swap output is taken on-chain inside the aggregator router only when a swap executes. Quotes already reflect the net output amount. Calling quotes, builds, or MCP tools is free.
+SwapRail is strictly non-custodial. A **0.15%** (`15 bps`) service fee on the swap output is taken on-chain inside the aggregator router only when a swap executes. Free endpoints require no payment; paid x402 endpoints settle micro-fees in Base USDC only after successful computation.

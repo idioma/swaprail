@@ -1,13 +1,13 @@
 ---
 name: swaprail
-version: 0.2.0
-description: Non-custodial best-price token swaps across 10 EVM chains (Base, Arbitrum, Ethereum, Optimism, Polygon, BSC, Avalanche, Linea, Scroll, zkSync) via MCP or REST. No API key. Optional TxGuard pre-sign safety precheck.
+version: 0.3.0
+description: Non-custodial best-price token swaps and micro-priced x402 v2 DeFi endpoints across 10 EVM chains via MCP or REST. No API key. Live TxGuard pre-sign safety.
 homepage: https://swaprail.aiutino-sfida.workers.dev
 ---
 
 # SwapRail Agent Skill
 
-Use SwapRail whenever an agent or user needs a best-price EVM token swap quote or ready-to-sign unsigned swap calldata without custody or API keys.
+Use SwapRail whenever an agent or user needs live multi-chain DEX spot prices, best-price EVM token swap quotes, or TxGuard-verified unsigned swap calldata without custody or API keys.
 
 ## Quick Install (1-Click MCP)
 
@@ -16,20 +16,24 @@ Use SwapRail whenever an agent or user needs a best-price EVM token swap quote o
 - **Claude Code CLI:** `claude mcp add --transport http swaprail https://swaprail.aiutino-sfida.workers.dev/mcp`
 - **Remote Streamable HTTP endpoint:** `https://swaprail.aiutino-sfida.workers.dev/mcp`
 
-## Tools
+## Tools (Free + x402 v2)
 
-1. `swap_chains` — List the 10 supported EVM chains (`base`, `arbitrum`, `ethereum`, `optimism`, `polygon`, `bsc`, `avalanche`, `linea`, `scroll`, `zksync`).
-2. `swap_quote` — Best-price quote net of the 0.15% swap fee. Pass `precheck: true` to automatically run a free TxGuard token safety check on `tokenOut`.
-3. `swap_build` — Unsigned `{ to, data, value }` transaction + ERC-20 `approval` object. Pass `precheck: true` to simulate the built tx with TxGuard before signing.
+1. `swap_chains` — Free: List all 10 supported EVM chains (`base`, `arbitrum`, `ethereum`, `optimism`, `polygon`, `bsc`, `avalanche`, `linea`, `scroll`, `zksync`).
+2. `swap_quote` — Free: Best-price quote net of the 0.15% swap fee. Pass `precheck: true` for a free TxGuard token safety check.
+3. `swap_build` — Free: Unsigned `{ to, data, value }` transaction + ERC-20 `approval`. Pass `precheck: true` for a free TxGuard tx simulation.
+4. `swap_token_price` — **x402 ($0.002 Base USDC):** Multi-chain live DEX spot price + DeFiLlama USD value + liquidity/impact check (`POST /v1/token-price`).
+5. `swap_pro_quote` — **x402 ($0.002 Base USDC):** Best-route swap quote + automatic live TxGuard safety verdict + gas USD & slippage guidance (`POST /v1/pro-quote`).
+6. `swap_safe_build` — **x402 ($0.005 Base USDC):** Unsigned swap calldata + live TxGuard pre-sign tx simulation & honeypot check; automatically omits `unsignedTx` on `BLOCK` (`POST /v1/safe-build`).
 
 ## Recommended Safe-Swap Workflow
 
-1. Call `swap_quote` with `precheck: true` to inspect the net output amount and TxGuard token safety verdict.
-2. Call `swap_build` with `sender`, `slippageBps`, and `precheck: true` to receive unsigned calldata plus a TxGuard pre-sign simulation verdict.
-3. For full signed forensic reports (GoPlus audit, DEX liquidity, USD-at-risk, EIP-191 receipt), call TxGuard directly at `https://txguard.aiutino-sfida.workers.dev/v1/guard-report` (0.01 USDC via x402).
-4. Sign and broadcast from the user's own wallet (SwapRail is strictly non-custodial).
+1. Call `POST /v1/token-price` ($0.002 USDC) or `POST /v1/pro-quote` ($0.002 USDC) to inspect live DEX spot price, price impact, slippage guidance, and TxGuard safety verdict.
+2. Call `POST /v1/safe-build` ($0.005 USDC) with `sender` to receive verified unsigned calldata (automatically withheld if TxGuard returns `BLOCK`).
+3. Sign and broadcast from the user's own wallet (SwapRail is strictly non-custodial; pay-after-success via PayAI facilitator).
 
 ## Discovery
+- x402 Discovery: https://swaprail.aiutino-sfida.workers.dev/.well-known/x402
+- x402 Guide & Catalog: https://swaprail.aiutino-sfida.workers.dev/x402
 - OpenAPI 3.1: https://swaprail.aiutino-sfida.workers.dev/openapi.json
 - APIs.json 0.18: https://swaprail.aiutino-sfida.workers.dev/apis.json
 - Agent Card: https://swaprail.aiutino-sfida.workers.dev/.well-known/agent-card.json

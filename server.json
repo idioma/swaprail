@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "dev.workers.aiutino-sfida.swaprail/swaprail",
   "title": "SwapRail",
-  "description": "Best-price non-custodial token swaps on 10 EVM chains with optional TxGuard precheck. No API key.",
-  "version": "0.2.0",
+  "description": "Non-custodial EVM swaps & x402 v2 DeFi API on 10 chains with live TxGuard safety. No API key.",
+  "version": "0.3.0",
   "websiteUrl": "https://swaprail.aiutino-sfida.workers.dev",
   "remotes": [
     {

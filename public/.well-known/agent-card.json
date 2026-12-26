@@ -1,8 +1,8 @@
 {
   "name": "SwapRail",
-  "description": "Non-custodial best-price token swaps on 10 EVM chains for AI agents. MCP + REST, no API key, optional TxGuard safety precheck.",
+  "description": "Non-custodial best-price token swaps & micro-priced x402 v2 DeFi endpoints on 10 EVM chains for AI agents. MCP + REST + x402, live TxGuard safety.",
   "url": "https://swaprail.aiutino-sfida.workers.dev",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "protocolVersion": "0.3.0",
   "capabilities": {},
   "defaultInputModes": [
@@ -42,6 +42,39 @@
         "chains",
         "evm",
         "defi"
+      ]
+    },
+    {
+      "id": "swap_token_price",
+      "name": "swap_token_price",
+      "description": "x402 ($0.002 Base USDC): Multi-chain live DEX spot price + DeFiLlama USD value + liquidity/impact check",
+      "tags": [
+        "x402",
+        "price",
+        "dex",
+        "defi"
+      ]
+    },
+    {
+      "id": "swap_pro_quote",
+      "name": "swap_pro_quote",
+      "description": "x402 ($0.002 Base USDC): Best-route swap quote + automatic live TxGuard safety verdict + gas & slippage guidance",
+      "tags": [
+        "x402",
+        "swap",
+        "quote",
+        "security"
+      ]
+    },
+    {
+      "id": "swap_safe_build",
+      "name": "swap_safe_build",
+      "description": "x402 ($0.005 Base USDC): Unsigned swap calldata + live TxGuard pre-sign simulation & honeypot verdict; omits unsignedTx if BLOCK",
+      "tags": [
+        "x402",
+        "swap",
+        "calldata",
+        "security"
       ]
     }
   ]

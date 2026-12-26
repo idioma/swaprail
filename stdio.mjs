@@ -8,6 +8,7 @@ import worker from "./src/index.js";
 const env = {
   FEE_BPS: process.env.FEE_BPS || "15",
   FEE_RECEIVER: process.env.FEE_RECEIVER || "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
+  PAY_TO: process.env.PAY_TO || "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
   CLIENT_ID: process.env.CLIENT_ID || "swaprail",
   ASSETS: { fetch: async () => new Response("not found", { status: 404 }) },
 };

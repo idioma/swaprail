@@ -1,7 +1,7 @@
 {
   "name": "swaprail-mcp",
-  "version": "0.2.0",
-  "description": "SwapRail MCP server: best-price non-custodial token swaps on 10 EVM chains (stdio and hosted Streamable HTTP) with optional TxGuard pre-sign safety check.",
+  "version": "0.3.0",
+  "description": "SwapRail MCP & x402 v2 server: best-price non-custodial token swaps and micro-priced DeFi endpoints on 10 EVM chains with live TxGuard pre-sign safety.",
   "type": "module",
   "license": "MIT",
   "bin": {
