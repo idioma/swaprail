@@ -4,7 +4,24 @@ import { encodeCall, validateEncodeCallInput, ENCODE_OPS } from "./abi.js";
 import { handleA2a, buildAgentCard, buildA2aDiscovery } from "./a2a.js";
 import { buildDocsHtml } from "./docs.js";
 
-export const VERSION = "0.5.4";
+export const VERSION = "0.5.5";
+// Same text as the live 402 `resource.description` of each paid endpoint, so a bazaar listing registered with it is attested.
+const UV_DESCR = {
+  "/v1/encode-call": "Deterministic <50ms EVM ABI calldata encoder for DeFi ops (ERC-20 approve/revoke/transfer, WETH wrap/unwrap, Permit2, ERC-721, custom).",
+  "/v1/token-price": "Multi-chain live DEX spot price, USD value (KyberSwap + DeFiLlama), and liquidity/price-impact check across 10 EVM chains.",
+  "/v1/token-prices": "Batch live USD + DEX spot prices, 24h change & liquidity status for up to 20 ERC-20 tokens across 10 EVM chains in one fast parallel call.",
+  "/v1/pro-quote": "Best-route EVM swap quote + automatic live TxGuard token safety verdict + gas USD estimate & slippage guidance in one call.",
+  "/v1/safe-build": "Non-custodial unsigned swap calldata (0.15% fee) + live TxGuard pre-sign tx simulation & honeypot verdict; omits unsignedTx if BLOCK.",
+  "/v1/credit-pass": "Prepaid x402 Credit Pass: $1.00 USDC = 600 credits (90-day TTL) usable across all 5 SwapRail micro-endpoints via X-SwapRail-Key.",
+};
+const UV_TAGS = {
+  "/v1/encode-call": ["defi", "evm", "abi", "calldata", "encode"],
+  "/v1/token-price": ["defi", "price", "dex", "evm", "swap"],
+  "/v1/token-prices": ["defi", "prices", "batch", "dex", "evm"],
+  "/v1/pro-quote": ["defi", "swap", "quote", "security", "evm"],
+  "/v1/safe-build": ["defi", "swap", "calldata", "security", "evm"],
+  "/v1/credit-pass": ["defi", "credits", "prepaid", "api-key", "x402"],
+};
 export const TXGUARD_BASE = "https://txguard.aiutino-sfida.workers.dev";
 export const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 export const FACILITATOR = "https://facilitator.payai.network";
@@ -1432,7 +1449,10 @@ export function buildWellKnownX402(env, origin) {
     skill: origin + "/skill.md",
     openapi: origin + "/openapi.json",
     mcpServerCard: origin + "/.well-known/mcp/server-card.json",
-    resources: ALL_X402.map((R) => origin + R.path),
+    // v0.5.5: URL strings first (existing clients), then origin-attestation objects (url, accepts, description, metadata)
+    // that bazaars such as Ultravioleta DAO read from `resources` to mark self-registered listings origin-attested.
+    resources: [...ALL_X402.map((R) => origin + R.path), ...ALL_X402.map((R) => ({ url: origin + R.path, type: "http", description: UV_DESCR[R.path] || R.descr, accepts: [{ scheme: "exact", network: "eip155:8453", asset: USDC_BASE, amount: String(buildReqs(env, origin, 2, R).amount), payTo: payToOf(env), maxTimeoutSeconds: 120, extra: { name: "USD Coin", version: "2" } }], metadata: { category: "defi", provider: "SwapRail", tags: UV_TAGS[R.path] || [] } }))],
+    resourceUrls: ALL_X402.map((R) => origin + R.path),
     endpoints: ALL_X402.map((R, i) => ({
       resource: origin + R.path,
       url: origin + R.path,

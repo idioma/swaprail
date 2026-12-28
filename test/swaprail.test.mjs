@@ -112,8 +112,8 @@ test("discovery endpoints: /health, /v1/info, /v1/chains, /v1/pricing, /.well-kn
 
   const wk = await (await worker.fetch(new Request("https://swaprail.test/.well-known/x402"), ENV)).json();
   assert.equal(wk.x402Version, 2);
-  assert.equal(wk.resources.length, 6);
-  assert.deepEqual(wk.resources, [
+  assert.equal(wk.resources.filter((x) => typeof x === "string").length, 6);
+  assert.deepEqual(wk.resources.filter((x) => typeof x === "string"), [
     "https://swaprail.test/v1/encode-call",
     "https://swaprail.test/v1/token-price",
     "https://swaprail.test/v1/token-prices",
