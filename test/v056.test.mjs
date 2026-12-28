@@ -70,3 +70,13 @@ test("v0.5.6 /v1/starter-pass issues 50 credits with mocked facilitator", async 
     globalThis.fetch = origFetch;
   }
 });
+
+test("openapi.json includes /v1/starter-pass (7 paid routes)", async () => {
+  const r = await worker.fetch(new Request("https://swaprail.aiutino-sfida.workers.dev/openapi.json"), {});
+  assert.equal(r.status, 200);
+  const spec = await r.json();
+  assert.ok(spec.paths["/v1/starter-pass"]?.post, "missing /v1/starter-pass in openapi.json");
+  assert.equal(spec.paths["/v1/starter-pass"].post["x-payment-info"]?.price?.amount, "0.100000");
+  const paidCount = Object.values(spec.paths).filter((p) => p?.post?.["x-payment-info"]).length;
+  assert.equal(paidCount, 7);
+});

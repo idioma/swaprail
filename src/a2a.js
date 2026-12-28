@@ -74,6 +74,13 @@ export const A2A_SKILLS = [
     examples: ["Build TxGuard-verified swap calldata on Base"]
   },
   {
+    id: "swap_starter_pass",
+    name: "Starter Credit Pass (x402 $0.10 = 50 cr)",
+    description: "x402 ($0.10 Base USDC): Mint or top up an X-SwapRail-Key Starter Credit Pass (50 credits, 90-day TTL; x402-fetch v1 default-maxValue compatible) usable across all 5 micro-endpoints without per-call signing.",
+    tags: ["x402", "credits", "prepaid", "starter", "api-key", "defi"],
+    examples: ["Buy a 50-credit SwapRail Starter Pass for $0.10 USDC on Base"]
+  },
+  {
     id: "swap_credit_pass",
     name: "Prepaid Credit Pass (x402 $1.00 = 600 cr)",
     description: "x402 ($1.00 Base USDC): Mint or top up an X-SwapRail-Key Credit Pass (600 credits, 90-day TTL) usable across all 5 micro-endpoints without per-call signing.",
@@ -105,6 +112,7 @@ export function buildA2aDiscovery(origin) {
     skills: A2A_SKILLS.map((s) => s.id),
     skillsCount: A2A_SKILLS.length,
     x402Extension: A2A_X402_EXT_URI,
+    starterPass: { endpoint: origin + "/v1/starter-pass", header: "X-SwapRail-Key", credits: 50, priceUsd: "0.10" },
     creditPass: { endpoint: origin + "/v1/credit-pass", header: "X-SwapRail-Key", credits: 600, priceUsd: "1.00" },
     stats: origin + "/stats",
     docs: origin + "/docs"

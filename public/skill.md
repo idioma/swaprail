@@ -41,6 +41,7 @@ Use SwapRail whenever an agent or user needs live multi-chain DEX spot prices, b
 - Companion Pre-Sign Firewall: https://txguard.aiutino-sfida.workers.dev/llms.txt
 
 ## Prepaid Credit Pass & Agent Skills (v0.5.0)
+- `POST /v1/starter-pass` ($0.10 USDC): Mint or top up a 50-credit Starter Pass (`srk_...`, 90-day TTL, `X-SwapRail-Key`, compatible with `x402-fetch` v1 default `maxValue`).
 - **Buy / top up Credit Pass ($1.00 USDC = 600 credits, 90-day TTL):** `POST https://swaprail.aiutino-sfida.workers.dev/v1/credit-pass`
 - **Check balance:** `GET https://swaprail.aiutino-sfida.workers.dev/v1/credit-balance` with `X-SwapRail-Key: srk_...`
 - **Use on micro-endpoints:** send `X-SwapRail-Key: srk_...` or `Authorization: Bearer srk_...` (`/v1/encode-call`: 1 cr, `/v1/token-price`: 2 cr, `/v1/pro-quote`: 2 cr, `/v1/token-prices`: 5 cr, `/v1/safe-build`: 5 cr).

@@ -69,6 +69,7 @@ SwapRail is strictly non-custodial. A **0.15%** (`15 bps`) service fee on the sw
 
 ## Prepaid x402 Credit Pass (Zero Per-Call Signing)
 
+| `POST /v1/starter-pass` | $0.10 USDC | — | Mint or top up 50-credit Starter Pass (`srk_...`, 90-day TTL, `x402-fetch` v1 compatible) |
 Buy **600 credits for $1.00 USDC on Base** (90-day TTL) via `POST /v1/credit-pass`. After x402 settlement, you receive a `srk_...` bearer key usable across all 5 micro-endpoints via `X-SwapRail-Key: srk_...` or `Authorization: Bearer srk_...`:
 
 | Endpoint | Per-Call x402 | Credit Pass Cost |

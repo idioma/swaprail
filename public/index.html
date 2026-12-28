@@ -9,7 +9,7 @@
 <select id="tin"></select> → <select id="tout"></select><br>
 Amount: <input id="amt" value="0.001" size="12"> <button id="q">Quote</button> <button id="go">Connect &amp; swap</button>
 <div id="log"></div></div>
-<div class="box" style="border-color:#2f81f7"><b>&#10003; <a href="https://x402-trust.com/provider/swaprail.aiutino-sfida.workers.dev">Verified Provider on x402-trust.com</a></b> &middot; <b>Prepaid Credit Pass:</b> <code>POST /v1/credit-pass</code> = <b>$1.00 USDC &rarr; 600 credits</b> (90-day TTL). Pay once, then send <code>X-SwapRail-Key: srk_...</code> on every paid call with no per-call signing. Balance: <code>GET /v1/credit-balance</code>.</div>
+<div class="box" style="border-color:#2f81f7"><b>&#10003; <a href="https://x402-trust.com/provider/swaprail.aiutino-sfida.workers.dev">Verified Provider on x402-trust.com</a></b> &middot; <b>Prepaid Credit Passes:</b> <code>POST /v1/starter-pass</code> = <b>$0.10 USDC &rarr; 50 credits</b> (<code>x402-fetch</code> v1 compatible) or <code>POST /v1/credit-pass</code> = <b>$1.00 USDC &rarr; 600 credits</b> (90-day TTL). Pay once, then send <code>X-SwapRail-Key: srk_...</code> on every paid call with no per-call signing. Balance: <code>GET /v1/credit-balance</code>.</div>
 <h2>Paid x402 v2 endpoints (Base USDC, pay-after-success)</h2>
 <table style="border-collapse:collapse;width:100%;font-size:.92em"><tr><th align="left">Endpoint</th><th align="left">x402 price</th><th align="left">Credit Pass</th><th align="left">What you get</th></tr>
 <tr><td><code>POST /v1/encode-call</code></td><td>$0.001</td><td>1 credit</td><td>Deterministic ABI calldata encoder (approve, revoke, transfer, wrap, Permit2, custom)</td></tr>
@@ -17,6 +17,7 @@ Amount: <input id="amt" value="0.001" size="12"> <button id="q">Quote</button> <
 <tr><td><code>POST /v1/pro-quote</code></td><td>$0.002</td><td>2 credits</td><td>Best-route quote + live <a href="https://txguard.aiutino-sfida.workers.dev">TxGuard</a> safety verdict</td></tr>
 <tr><td><code>POST /v1/token-prices</code></td><td>$0.005</td><td>5 credits</td><td>Batch USD + DEX prices for up to 20 tokens</td></tr>
 <tr><td><code>POST /v1/safe-build</code></td><td>$0.005</td><td>5 credits</td><td>Unsigned swap calldata + TxGuard simulation; omitted on <code>BLOCK</code></td></tr>
+<tr><td><code>POST /v1/starter-pass</code></td><td>$0.10</td><td>&mdash;</td><td>Mint or top up a 50-credit Starter Pass (<code>srk_...</code>, <code>x402-fetch</code> v1 compatible)</td></tr>
 <tr><td><code>POST /v1/credit-pass</code></td><td>$1.00</td><td>&mdash;</td><td>Mint or top up a 600-credit prepaid pass (<code>srk_...</code>)</td></tr>
 </table>
 <p>Discovery: <a href="/.well-known/x402">/.well-known/x402</a> &middot; <a href="/x402">/x402 guide</a> &middot; <a href="/v1/pricing">/v1/pricing</a> &middot; <a href="/docs">/docs</a> &middot; <a href="/stats">/stats</a> (real usage counters). Supported chains (10): base, arbitrum, ethereum, optimism, polygon, bsc, avalanche, linea (KyberSwap) + scroll, zksync (SushiSwap). Pre-sign safety by <a href="https://txguard.aiutino-sfida.workers.dev">TxGuard</a>.</p>

@@ -1566,7 +1566,7 @@ function buildX402Html(env, origin) {
     "<li><strong>Facilitator:</strong> <code>" + FACILITATOR + "</code></li>",
     "<li><strong>Discovery:</strong> <a href='/.well-known/x402'>/.well-known/x402</a> | <a href='/v1/pricing'>/v1/pricing</a> | <a href='/openapi.json'>/openapi.json</a> | <a href='/x402?format=json'>JSON catalog</a></li>",
     "</ul><h2>Quickstart (curl)</h2><pre>" + curlEx + "</pre>",
-    "<h2>Prepaid Credit Pass ($1.00 USDC = 600 credits, 90-day TTL)</h2><p>Call <code>POST /v1/credit-pass</code> via x402 to receive a <code>srk_...</code> key, then send <code>X-SwapRail-Key: srk_...</code> or <code>Authorization: Bearer srk_...</code> on all 5 micro-endpoints (1-5 credits/call). Check balance via <code>GET /v1/credit-balance</code>.</p>",
+    "<h2>Prepaid Credit Passes ($0.10 = 50 cr Starter / $1.00 = 600 cr, 90-day TTL)</h2><p>Call <code>POST /v1/starter-pass</code> ($0.10 USDC = 50 credits, <code>x402-fetch</code> v1 compatible) or <code>POST /v1/credit-pass</code> ($1.00 USDC = 600 credits) via x402 to receive a <code>srk_...</code> key, then send <code>X-SwapRail-Key: srk_...</code> or <code>Authorization: Bearer srk_...</code> on all 5 micro-endpoints (1-5 credits/call). Check balance via <code>GET /v1/credit-balance</code>.</p>",
     "<h2>Agent Skills &amp; Framework Adapters</h2><p>Install via <code>npx skills add idioma/swaprail</code> or drop in <code>adapters/agentkit-swaprail-provider.ts</code> (Coinbase AgentKit) and <code>adapters/vercel-ai-swaprail.ts</code> (Vercel AI SDK).</p>",
     "<h2>Quickstart (JavaScript / @x402/fetch)</h2><pre>" + jsEx + "</pre>",
     "</body></html>"
@@ -1675,6 +1675,15 @@ export function buildOpenApi(origin) {
           responses: { "200": { description: "Pro swap quote with live TxGuard verdict and slippage guidance" }, "402": { description: "x402 Payment Required ($0.002 USDC on Base)" } }
         }
       },
+      "/v1/starter-pass": {
+        post: {
+          operationId: "starterPass",
+          summary: "Purchase or top up a Starter Credit Pass ($0.10 USDC = 50 credits, 90-day TTL; x402-fetch v1 compatible)",
+          "x-payment-info": xpay("0.100000"),
+          requestBody: { required: false, content: { "application/json": { schema: X402_RES.starterPass.schema, example: X402_RES.starterPass.example } } },
+          responses: { "200": { description: "Issued or topped-up srk_... Starter Credit Pass key and balance" }, "402": { description: "x402 Payment Required ($0.10 USDC on Base)" } }
+        }
+      },
       "/v1/credit-pass": {
         post: {
           operationId: "creditPass",
@@ -1726,7 +1735,7 @@ export function buildApisJson(origin) {
     apis: [
       {
         name: "SwapRail DEX Aggregator & x402 API",
-        description: "Quote and build unsigned best-price EVM token swap transactions across 10 chains, plus 6 x402 v2 endpoints (/v1/encode-call, /v1/token-price, /v1/token-prices, /v1/pro-quote, /v1/safe-build, /v1/credit-pass prepaid 600-credit pass) and A2A v0.1 with live TxGuard safety checks.",
+        description: "Quote and build unsigned best-price EVM token swap transactions across 10 chains, plus 7 x402 v2 endpoints (/v1/encode-call, /v1/token-price, /v1/token-prices, /v1/pro-quote, /v1/safe-build, /v1/starter-pass $0.10 50-credit pass, /v1/credit-pass $1.00 600-credit pass) and A2A v0.1 with live TxGuard safety checks.",
         humanURL: origin,
         baseURL: origin,
         version: VERSION,
@@ -1976,6 +1985,7 @@ export function buildMcpDiscovery(origin) {
       discovery: origin + "/.well-known/x402",
       pricing: origin + "/v1/pricing",
       guide: origin + "/x402",
+      starterPass: { endpoint: origin + "/v1/starter-pass", header: "X-SwapRail-Key", credits: 50, priceUsd: "0.10" },
       creditPass: { endpoint: origin + "/v1/credit-pass", header: "X-SwapRail-Key", credits: 600, priceUsd: "1.00" }
     },
     a2a: origin + "/a2a",

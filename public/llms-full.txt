@@ -19,6 +19,7 @@ Chains: base, arbitrum, ethereum, optimism, polygon, bsc, avalanche, linea, scro
 
 - Interactive Docs: https://swaprail.aiutino-sfida.workers.dev/docs
 - A2A JSON-RPC 2.0 + x402 v0.1: POST https://swaprail.aiutino-sfida.workers.dev/a2a (Card: /.well-known/agent-card.json)
+- POST /v1/starter-pass ($0.10 USDC): Mint or top up a 50-credit Starter Pass (srk_..., 90-day TTL, X-SwapRail-Key, x402-fetch v1 compatible)
 - POST /v1/credit-pass ($1.00 Base USDC via x402 = 600 credits, 90-day TTL -> returns X-SwapRail-Key srk_... usable across all 5 micro-endpoints: encode-call 1 cr, token-price 2 cr, pro-quote 2 cr, token-prices 5 cr, safe-build 5 cr)
 - GET /v1/credit-balance (check remaining credits & expiry for X-SwapRail-Key)
 - POST /a2a or /a2a/ (A2A JSON-RPC 2.0 + Google A2A x402 v0.1, 9 skills, tasks/list ListTasks, -32001 TaskNotFoundError, -32005 ContentTypeNotSupportedError)

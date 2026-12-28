@@ -486,11 +486,11 @@ test("POST /v1/token-prices returns batch USD + DEX spot prices + 24h change and
 test("POST /a2a and /.well-known/agent-card.json implement A2A JSON-RPC 2.0 + x402 v0.1", async () => {
   const card = await (await worker.fetch(new Request("https://swaprail.test/.well-known/agent-card.json"), ENV)).json();
   assert.equal(card.url, "https://swaprail.test/a2a");
-  assert.equal(card.skills.length, 9);
+  assert.equal(card.skills.length, 10);
   assert.ok(card.capabilities.extensions.some((e) => e.uri.includes("a2a-x402/blob/main/spec/v0.1")));
 
   const aliasCard = await (await worker.fetch(new Request("https://swaprail.test/.well-known/agent.json"), ENV)).json();
-  assert.equal(aliasCard.skills.length, 9);
+  assert.equal(aliasCard.skills.length, 10);
 
   const postA2a = (body) => worker.fetch(new Request("https://swaprail.test/a2a", {
     method: "POST",
@@ -797,8 +797,8 @@ test("v0.5.2: GET /a2a and GET /a2a/ return 200 A2A JSON-RPC discovery; POST /a2
     assert.equal(d.protocol, "A2A JSON-RPC 2.0");
     assert.equal(d.endpoint, "https://swaprail.test/a2a");
     assert.equal(d.agentCard, "https://swaprail.test/.well-known/agent-card.json");
-    assert.equal(d.skillsCount, 9);
-    assert.equal(d.skills.length, 9);
+    assert.equal(d.skillsCount, 10);
+    assert.equal(d.skills.length, 10);
     assert.ok(d.skills.includes("swap_credit_pass"));
     assert.ok(d.methods.includes("message/send"));
     assert.match(d.x402Extension, /a2a-x402/);
