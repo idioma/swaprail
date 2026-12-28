@@ -101,7 +101,7 @@ test("discovery endpoints: /health, /v1/info, /v1/chains, /v1/pricing, /.well-kn
 
   const info = await (await worker.fetch(new Request("https://swaprail.test/v1/info"), ENV)).json();
   assert.equal(info.x402.version, 2);
-  assert.equal(info.x402.endpoints.length, 6);
+  assert.equal(info.x402.endpoints.length, 7);
   assert.equal(info.docs, "https://swaprail.test/docs");
   assert.equal(info.a2a, "https://swaprail.test/a2a");
   assert.equal(info.x402.payTo, DEFAULT_PAY_TO);
@@ -112,24 +112,25 @@ test("discovery endpoints: /health, /v1/info, /v1/chains, /v1/pricing, /.well-kn
 
   const wk = await (await worker.fetch(new Request("https://swaprail.test/.well-known/x402"), ENV)).json();
   assert.equal(wk.x402Version, 2);
-  assert.equal(wk.resources.filter((x) => typeof x === "string").length, 6);
+  assert.equal(wk.resources.filter((x) => typeof x === "string").length, 7);
   assert.deepEqual(wk.resources.filter((x) => typeof x === "string"), [
     "https://swaprail.test/v1/encode-call",
     "https://swaprail.test/v1/token-price",
     "https://swaprail.test/v1/token-prices",
     "https://swaprail.test/v1/pro-quote",
     "https://swaprail.test/v1/safe-build",
-    "https://swaprail.test/v1/credit-pass"
+    "https://swaprail.test/v1/credit-pass",
+    "https://swaprail.test/v1/starter-pass"
   ]);
   const wkJson = await (await worker.fetch(new Request("https://swaprail.test/.well-known/x402.json"), ENV)).json();
-  assert.equal(wkJson.endpoints.length, 6);
+  assert.equal(wkJson.endpoints.length, 7);
 
   const x402Html = await worker.fetch(new Request("https://swaprail.test/x402", { headers: { accept: "text/html" } }), ENV);
   assert.match(x402Html.headers.get("content-type"), new RegExp("text/html"));
   assert.match(await x402Html.text(), new RegExp("/v1/safe-build"));
 
   const x402Json = await (await worker.fetch(new Request("https://swaprail.test/x402?format=json"), ENV)).json();
-  assert.equal(x402Json.paidEndpoints.length, 6);
+  assert.equal(x402Json.paidEndpoints.length, 7);
 
   const openapi = await (await worker.fetch(new Request("https://swaprail.test/openapi.json"), ENV)).json();
   assert.equal(openapi.openapi, "3.1.0");
@@ -871,7 +872,7 @@ test("v0.5.2: homepage, MCP server card, README and docs feature Credit Pass, Ve
   }
   const card = JSON.parse(fs.readFileSync(new URL("../public/.well-known/mcp/server-card.json", import.meta.url), "utf8"));
   assert.equal(card.serverInfo.version, VERSION);
-  assert.equal(card.paidEndpoints.length, 6);
+  assert.equal(card.paidEndpoints.length, 7);
   assert.equal(card.chains.supported.length, 10);
   assert.equal(card.verification.x402Trust.status, "verified-provider");
   assert.equal(card.companion.txguard, "https://txguard.aiutino-sfida.workers.dev");

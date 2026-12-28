@@ -2,7 +2,7 @@
   "serverInfo": {
     "name": "swaprail",
     "title": "SwapRail",
-    "version": "0.5.5"
+    "version": "0.5.6"
   },
   "transport": {
     "type": "streamable-http",
@@ -77,6 +77,13 @@
       "path": "/v1/credit-pass",
       "priceUsd": "1.00",
       "credits": 600
+    },
+    {
+      "method": "POST",
+      "path": "/v1/starter-pass",
+      "priceUsd": "0.10",
+      "credits": 50,
+      "description": "Starter x402 Credit Pass ($0.10 USDC = 50 credits, 90-day TTL, x402-fetch v1 compatible)"
     }
   ],
   "chains": {

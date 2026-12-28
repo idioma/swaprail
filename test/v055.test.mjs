@@ -6,8 +6,8 @@ test("v0.5.5 /.well-known/x402 keeps 6 URL strings and adds 6 origin-attestation
   const wk = await (await worker.fetch(new Request("https://swaprail.aiutino-sfida.workers.dev/.well-known/x402"), ENV)).json();
   const urls = wk.resources.filter((x) => typeof x === "string");
   const objs = wk.resources.filter((x) => x && typeof x === "object");
-  assert.equal(urls.length, 6);
-  assert.equal(objs.length, 6);
+  assert.equal(urls.length, 7);
+  assert.equal(objs.length, 7);
   assert.deepEqual(wk.resourceUrls, urls);
   for (const o of objs) {
     assert.ok(urls.includes(o.url));
