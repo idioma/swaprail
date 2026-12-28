@@ -588,7 +588,7 @@ test("Prepaid Credit Pass: issues srk_ key ONLY after settlement, supports top-u
       body: JSON.stringify({})
     }), envKv);
     assert.equal(failRes.status, 402);
-    assert.equal(kv._store.size, 0, "no key may be written when settlement fails");
+    assert.deepEqual([...kv._store.keys()].filter((k) => k !== "probe:credit-write"), [], "no key may be written when settlement fails");
 
     // 2. Successful settlement issues srk_... key with 600 credits and 90-day TTL
     let settled = 0;

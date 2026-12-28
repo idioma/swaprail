@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "swaprail-x402-examples"
-version = "0.5.3"
+version = "0.5.4"
 description = "Python x402 v2 client examples for SwapRail (EVM swaps, ABI calldata encoding, batch token prices, A2A)"
 readme = "README.md"
 license = { text = "MIT" }

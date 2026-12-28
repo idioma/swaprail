@@ -22,3 +22,8 @@ FEE_BPS = "15"
 FEE_RECEIVER = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60"
 PAY_TO = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60"
 CLIENT_ID = "swaprail"
+
+[[d1_databases]]
+binding = "SWAPRAIL_DB"
+database_name = "swaprail-counters"
+database_id = "ef9542a6-2721-4276-9cdc-aa467c1716ce"

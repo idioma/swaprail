@@ -4,7 +4,7 @@ import { encodeCall, validateEncodeCallInput, ENCODE_OPS } from "./abi.js";
 import { handleA2a, buildAgentCard, buildA2aDiscovery } from "./a2a.js";
 import { buildDocsHtml } from "./docs.js";
 
-export const VERSION = "0.5.3";
+export const VERSION = "0.5.4";
 export const TXGUARD_BASE = "https://txguard.aiutino-sfida.workers.dev";
 export const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 export const FACILITATOR = "https://facilitator.payai.network";
@@ -744,7 +744,74 @@ export async function safeBuild(env, p) {
 }
 
 
-// ---------- Honest usage counters (SWAPRAIL_KV, v0.5.2) ----------
+// ---------- v0.5.4: D1 storage for counters, per-IP de-dup and Credit Pass records ----------
+// The Cloudflare Free plan caps KV writes at 1,000/day per account (shared with TxGuard). The quota was exhausted on
+// 2026-12-27 and 2026-12-28 (KV error 10048), which froze SwapRail /stats at 2026-12-26T22:22Z and could have made a
+// settled Credit Pass purchase fail to store the buyer's key. Counters and Credit Pass records now live in D1
+// (binding SWAPRAIL_DB, database swaprail-counters). KV is still read as the historical baseline and used as fallback
+// when D1 is not bound or fails. De-dup keys are truncated IP hashes, as before.
+let d1InitPromise = null;
+function d1Ready(env) {
+  if (!env?.SWAPRAIL_DB) return Promise.resolve(false);
+  if (!d1InitPromise) {
+    d1InitPromise = env.SWAPRAIL_DB.batch([
+      env.SWAPRAIL_DB.prepare("CREATE TABLE IF NOT EXISTS counters (k TEXT PRIMARY KEY, v INTEGER NOT NULL)"),
+      env.SWAPRAIL_DB.prepare("CREATE TABLE IF NOT EXISTS docs (k TEXT PRIMARY KEY, v TEXT NOT NULL, exp INTEGER)"),
+    ]).then(() => true).catch(() => { d1InitPromise = null; return false; });
+  }
+  return d1InitPromise;
+}
+async function d1BumpMany(env, entries) {
+  if (!(await d1Ready(env))) return false;
+  const stmts = Object.entries(entries).filter(([, v]) => Number(v)).map(([k, v]) => env.SWAPRAIL_DB.prepare("INSERT INTO counters (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = v + excluded.v").bind(k, Number(v)));
+  if (!stmts.length) return true;
+  try { await env.SWAPRAIL_DB.batch(stmts); return true; } catch { return false; }
+}
+async function d1ReadCounters(env) {
+  if (!(await d1Ready(env))) return null;
+  try { const r = await env.SWAPRAIL_DB.prepare("SELECT k, v FROM counters").all(); const o = {}; for (const row of r.results || []) o[row.k] = Number(row.v) || 0; return o; } catch { return null; }
+}
+async function d1DocGet(env, k) {
+  if (!(await d1Ready(env))) throw new Error("D1 unavailable");
+  const row = await env.SWAPRAIL_DB.prepare("SELECT v, exp FROM docs WHERE k = ?").bind(k).first();
+  if (!row) return null;
+  if (row.exp && Number(row.exp) * 1000 <= Date.now()) return null;
+  return row.v;
+}
+async function d1DocPut(env, k, v, ttlSec) {
+  if (!(await d1Ready(env))) throw new Error("D1 unavailable");
+  const exp = ttlSec ? Math.floor(Date.now() / 1000) + Math.max(60, Math.floor(ttlSec)) : null;
+  await env.SWAPRAIL_DB.prepare("INSERT INTO docs (k, v, exp) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, exp = excluded.exp").bind(k, String(v), exp).run();
+}
+const hasStore = (env) => Boolean(env?.SWAPRAIL_KV || env?.SWAPRAIL_DB);
+
+// Credit Pass records: D1 first, KV fallback (legacy keys issued before v0.5.4 live in KV).
+async function loadCreditRecord(env, key) {
+  const k = creditKvKey(key);
+  if (env?.SWAPRAIL_DB) {
+    try { const raw = await d1DocGet(env, k); if (raw) return JSON.parse(raw); } catch {}
+  }
+  if (!env?.SWAPRAIL_KV) return null;
+  try { return (await env.SWAPRAIL_KV.get(k, "json")) || null; } catch { return null; }
+}
+async function saveCreditRecord(env, key, rec, ttlSec) {
+  const k = creditKvKey(key);
+  let d1Err = null;
+  if (env?.SWAPRAIL_DB) {
+    try { await d1DocPut(env, k, JSON.stringify(rec), ttlSec); return "D1"; } catch (e) { d1Err = e; }
+  }
+  if (!env?.SWAPRAIL_KV) throw d1Err || new Error("Credit storage is unavailable");
+  await env.SWAPRAIL_KV.put(k, JSON.stringify(rec), { expirationTtl: Math.max(60, Math.floor(ttlSec || CREDIT_PASS_TTL_SEC)) });
+  return "KV";
+}
+// Probe that the credit store accepts writes BEFORE settling a $1.00 Credit Pass purchase.
+async function creditStoreWritable(env) {
+  if (env?.SWAPRAIL_DB) { try { await d1DocPut(env, "probe:credit-write", String(Date.now()), 60); return true; } catch {} }
+  if (!env?.SWAPRAIL_KV) return false;
+  try { await env.SWAPRAIL_KV.put("probe:credit-write", String(Date.now()), { expirationTtl: 60 }); return true; } catch { return false; }
+}
+
+// ---------- Honest usage counters (D1 since v0.5.4; SWAPRAIL_KV baseline, v0.5.2) ----------
 // Real counters only: successful free quote/build checks (REST, MCP, A2A), de-duplicated per client IP per minute,
 // and paid calls that were actually settled via x402 or charged to a prepaid Credit Pass. No artificial traffic.
 export const STATS_KEY = "stats:counters:v1";
@@ -757,9 +824,14 @@ async function statsClientHash(req) {
   return [...new Uint8Array(buf).slice(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function bumpStats(env, mutate) {
-  if (!env?.SWAPRAIL_KV) return;
+async function bumpStats(env, entries, mutate) {
+  if (!hasStore(env)) return;
   try {
+    if (env?.SWAPRAIL_DB && (await d1BumpMany(env, { ...entries, updatedAtMs: 0 }))) {
+      try { await d1DocPut(env, "stats:updatedAt", new Date().toISOString(), 0); } catch {}
+      return;
+    }
+    if (!env?.SWAPRAIL_KV) return;
     const cur = (await env.SWAPRAIL_KV.get(STATS_KEY, "json")) || {};
     mutate(cur);
     cur.updatedAt = new Date().toISOString();
@@ -771,21 +843,34 @@ async function bumpStats(env, mutate) {
 
 export async function recordFreeCheck(env, req, kind) {
   const field = STATS_FREE_FIELDS[kind];
-  if (!field || !env?.SWAPRAIL_KV) return;
+  if (!field || !hasStore(env)) return;
   try {
     const minute = Math.floor(Date.now() / 60000);
     const dk = "stats:dedup:" + kind + ":" + (await statsClientHash(req)) + ":" + minute;
-    if (await env.SWAPRAIL_KV.get(dk)) return;
-    await env.SWAPRAIL_KV.put(dk, "1", { expirationTtl: 120 });
+    let deduped = false;
+    if (env?.SWAPRAIL_DB) {
+      try { if (await d1DocGet(env, dk)) return; await d1DocPut(env, dk, "1", 120); deduped = true; } catch { deduped = false; }
+    }
+    if (!deduped && env?.SWAPRAIL_KV) {
+      // KV de-dup is best effort: a failed KV write (daily quota) must not stop the counter itself.
+      try { if (await env.SWAPRAIL_KV.get(dk)) return; } catch {}
+      try { await env.SWAPRAIL_KV.put(dk, "1", { expirationTtl: 120 }); } catch {}
+    }
   } catch {
-    return;
+    // fall through: still count
   }
-  await bumpStats(env, (c) => { c[field] = (Number(c[field]) || 0) + 1; });
+  await bumpStats(env, { [field]: 1 }, (c) => { c[field] = (Number(c[field]) || 0) + 1; });
 }
 
 export async function recordPaidCall(env, R, method) {
-  await bumpStats(env, (c) => {
-    const path = R?.path || "unknown";
+  const path = R?.path || "unknown";
+  const entries = {};
+  if (method === "credit-pass") { entries.paidCreditPassCalls = 1; entries["ep:" + path + ":creditPass"] = 1; }
+  else {
+    if (R?.key === "creditPass") entries.creditPassPurchases = 1; else entries.paidX402Calls = 1;
+    entries["ep:" + path + ":x402"] = 1;
+  }
+  await bumpStats(env, entries, (c) => {
     c.byEndpoint = c.byEndpoint || {};
     c.byEndpoint[path] = c.byEndpoint[path] || { x402: 0, creditPass: 0 };
     if (method === "credit-pass") {
@@ -805,19 +890,34 @@ export async function handleStats(env, origin) {
   if (kvOk) {
     try { c = (await env.SWAPRAIL_KV.get(STATS_KEY, "json")) || {}; } catch { kvOk = false; }
   }
-  const n = (k) => Number(c[k]) || 0;
+  const d1 = env?.SWAPRAIL_DB ? await d1ReadCounters(env) : null;
+  const d1Ok = d1 !== null;
+  let d1UpdatedAt = null;
+  if (d1Ok) { try { d1UpdatedAt = await d1DocGet(env, "stats:updatedAt"); } catch {} }
+  const n = (k) => (Number(c[k]) || 0) + (d1Ok ? (Number(d1[k]) || 0) : 0);
   const freeQuotes = n("freeQuotes"), freeBuilds = n("freeBuilds");
   const paidX402 = n("paidX402Calls"), paidCredit = n("paidCreditPassCalls"), purchases = n("creditPassPurchases");
+  const byEndpoint = {};
+  for (const [p, v] of Object.entries(c.byEndpoint || {})) byEndpoint[p] = { x402: Number(v?.x402) || 0, creditPass: Number(v?.creditPass) || 0 };
+  if (d1Ok) {
+    for (const [k, v] of Object.entries(d1)) {
+      const m = /^ep:(.+):(x402|creditPass)$/.exec(k);
+      if (!m) continue;
+      byEndpoint[m[1]] = byEndpoint[m[1]] || { x402: 0, creditPass: 0 };
+      byEndpoint[m[1]][m[2]] += Number(v) || 0;
+    }
+  }
+  const updatedAt = [c.updatedAt || null, d1UpdatedAt || null].filter(Boolean).sort().pop() || null;
   return J({
     service: "SwapRail",
     version: VERSION,
     since: STATS_SINCE,
-    note: "Real counters only, stored in SWAPRAIL_KV. Free quote/build checks are de-duplicated per client IP per minute; paid calls count only x402 payments that settled or Credit Pass credits actually charged, and include our own test calls. No traffic is generated artificially.",
-    storage: kvOk ? "SWAPRAIL_KV" : "unavailable",
+    note: "Real counters only, stored in D1 (swaprail-counters) since v0.5.4, plus the SWAPRAIL_KV baseline recorded up to 2026-12-26. Free quote/build checks are de-duplicated per client IP per minute; paid calls count only x402 payments that settled or Credit Pass credits actually charged, and include our own test calls. No traffic is generated artificially.",
+    storage: d1Ok ? (kvOk ? "D1+SWAPRAIL_KV" : "D1") : (kvOk ? "SWAPRAIL_KV" : "unavailable"),
     freeChecks: { quote: freeQuotes, build: freeBuilds, total: freeQuotes + freeBuilds },
     paidCalls: { x402Settled: paidX402, creditPassCharged: paidCredit, creditPassPurchases: purchases, total: paidX402 + paidCredit + purchases },
-    byEndpoint: c.byEndpoint || {},
-    updatedAt: c.updatedAt || null,
+    byEndpoint,
+    updatedAt,
     docs: origin + "/docs"
   });
 }
@@ -859,7 +959,7 @@ function genCreditKey() {
 }
 
 function validateCreditPassInput(b, env) {
-  if (!env?.SWAPRAIL_KV) throw new Error("SWAPRAIL_KV binding is not configured");
+  if (!hasStore(env)) throw new Error("Credit storage (SWAPRAIL_DB/SWAPRAIL_KV) is not configured");
   const existing = b?.existingKey || b?.apiKey;
   if (existing !== undefined && existing !== null && existing !== "") {
     if (typeof existing !== "string" || !CREDIT_KEY_RE.test(existing.trim())) {
@@ -876,7 +976,7 @@ async function issueOrTopUpCreditPass(body, env, sresp) {
   const expiresIso = new Date(now + CREDIT_PASS_TTL_SEC * 1000).toISOString();
   let prev = null;
   if (existingRaw) {
-    prev = await env.SWAPRAIL_KV.get(creditKvKey(key), "json");
+    prev = await loadCreditRecord(env, key);
   }
   const prevValid = prev && (!prev.expiresAt || new Date(prev.expiresAt).getTime() > now);
   const prevCredits = prevValid ? (Number(prev.credits) || 0) : 0;
@@ -890,7 +990,7 @@ async function issueOrTopUpCreditPass(body, env, sresp) {
     payer: sresp?.payer || prev?.payer || "",
     lastTx: sresp?.transaction || ""
   };
-  await env.SWAPRAIL_KV.put(creditKvKey(key), JSON.stringify(rec), { expirationTtl: CREDIT_PASS_TTL_SEC });
+  await saveCreditRecord(env, key, rec, CREDIT_PASS_TTL_SEC);
   return {
     apiKey: key,
     credits: rec.credits,
@@ -912,10 +1012,10 @@ export async function handleCreditBalance(env, req, url) {
   if (!key || !CREDIT_KEY_RE.test(key)) {
     return J({ valid: false, error: "X-SwapRail-Key or Authorization: Bearer srk_... header is required" }, 401);
   }
-  if (!env?.SWAPRAIL_KV) {
-    return J({ valid: false, error: "SWAPRAIL_KV binding is not configured" }, 503);
+  if (!hasStore(env)) {
+    return J({ valid: false, error: "Credit storage is not configured" }, 503);
   }
-  const rec = await env.SWAPRAIL_KV.get(creditKvKey(key), "json");
+  const rec = await loadCreditRecord(env, key);
   if (!rec || (rec.expiresAt && new Date(rec.expiresAt).getTime() <= Date.now())) {
     return J({ valid: false, error: "Credit Pass key not found or expired" }, 404);
   }
@@ -1200,12 +1300,12 @@ export async function handlePaid(env, origin, body, sig2, sig1, R, creditKey = n
   // Credit Pass authentication for micro-endpoints (X-SwapRail-Key / Authorization: Bearer srk_...)
   if (creditKey && R.credits > 0) {
     const trimmedKey = String(creditKey).trim();
-    if (!CREDIT_KEY_RE.test(trimmedKey) || !env?.SWAPRAIL_KV) {
+    if (!CREDIT_KEY_RE.test(trimmedKey) || !hasStore(env)) {
       if (!sig2 && !sig1) {
         return paymentRequired(env, origin, "Credit Pass key invalid; pay via x402 or buy a Credit Pass at POST /v1/credit-pass", R);
       }
     } else {
-      const rec = await env.SWAPRAIL_KV.get(creditKvKey(trimmedKey), "json");
+      const rec = await loadCreditRecord(env, trimmedKey);
       const now = Date.now();
       const expiresMs = rec?.expiresAt ? new Date(rec.expiresAt).getTime() : 0;
       const notExpired = Boolean(rec && (!rec.expiresAt || expiresMs > now));
@@ -1239,7 +1339,12 @@ export async function handlePaid(env, origin, body, sig2, sig1, R, creditKey = n
           updatedAt: new Date(now).toISOString()
         };
         const remTtl = expiresMs > now ? Math.max(60, Math.floor((expiresMs - now) / 1000)) : CREDIT_PASS_TTL_SEC;
-        await env.SWAPRAIL_KV.put(creditKvKey(trimmedKey), JSON.stringify(updated), { expirationTtl: remTtl });
+        try {
+          await saveCreditRecord(env, trimmedKey, updated, remTtl);
+        } catch {
+          // Debit could not be persisted: do not return the paid result and do not claim a deduction.
+          return J({ error: "Credit Pass debit could not be persisted; please retry or pay via x402", charged: false, creditsDeducted: 0 }, 503, { "Retry-After": "5" });
+        }
         await recordPaidCall(env, R, "credit-pass");
         res.billing = {
           paid: true,
@@ -1281,13 +1386,26 @@ export async function handlePaid(env, origin, body, sig2, sig1, R, creditKey = n
   } catch (e) {
     return J({ error: String(e.message || e), charged: false, note: "Computation failed; payment was NOT settled." }, e instanceof BadInput ? 400 : 500);
   }
+  if (R.key === "creditPass" && !(await creditStoreWritable(env))) {
+    return J({ error: "Credit Pass storage is temporarily unavailable; payment was NOT settled", charged: false }, 503, { "Retry-After": "60" });
+  }
   const st = await callFacilitator("settle", v, payload, rq);
   const sresp = { success: !!st?.success, transaction: st?.transaction || "", network: st?.network || rq.network, payer: st?.payer || ver.payer || "" };
   if (!st?.success) {
     return paymentRequired(env, origin, "settlement failed: " + (st?.errorReason || st?.error || "unknown"), R);
   }
   if (typeof R.afterSettle === "function") {
-    const extra = await R.afterSettle(body, env, sresp, res);
+    let extra;
+    try {
+      extra = await R.afterSettle(body, env, sresp, res);
+    } catch (e) {
+      if (R.key === "creditPass") {
+        await recordPaidCall(env, R, "x402");
+        const enc0 = b64(sresp);
+        return J({ ...res, error: "Payment settled but the Credit Pass key could not be stored: " + String(e.message || e), keyStored: false, billing: { paid: true, method: "x402", priceUsd: R.priceUsd, settlement: sresp }, support: "Keep this settlement transaction hash as proof of purchase." }, 500, { "PAYMENT-RESPONSE": enc0, "X-PAYMENT-RESPONSE": enc0 });
+      }
+      throw e;
+    }
     if (extra && typeof extra === "object") Object.assign(res, extra);
   }
   await recordPaidCall(env, R, "x402");
