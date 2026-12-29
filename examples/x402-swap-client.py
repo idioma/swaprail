@@ -4,7 +4,7 @@ SwapRail v0.4.0 x402 v2 Client Example (Python 3.10+)
 
 Usage:
   python3 examples/x402-swap-client.py --dry-run           # Verify live 402 challenges (0 USDC, stdlib only)
-  EVM_PRIVATE_KEY=0x... python3 examples/x402-swap-client.py  # Execute live paid x402 call (pip install x402 httpx eth-account)
+  EVM_PRIVATE_KEY=0x... python3 examples/x402-swap-client.py  # Execute live paid x402 call (pip install "x402[httpx,evm]" eth-account)
 """
 import argparse
 import asyncio

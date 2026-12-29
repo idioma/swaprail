@@ -4,9 +4,10 @@ import { encodeCall, validateEncodeCallInput, ENCODE_OPS } from "./abi.js";
 import { handleA2a, buildAgentCard, buildA2aDiscovery } from "./a2a.js";
 import { buildDocsHtml } from "./docs.js";
 
-import { callFacilitator as routeFacilitator, activeFacilitators, facilitatorInfo, facilitatorName, withBazaarEcho } from "./cdp-facilitator.js";
+import { recordPaymentFailure, paymentFailureStats, payerOf } from "./payment-failures.js";
+import { callFacilitator as routeFacilitator, activeFacilitators, facilitatorInfo, facilitatorName, withBazaarEcho, decodePayment, paymentVersion, normalizePayment } from "./cdp-facilitator.js";
 import { discoveryDescription, discoveryInputExample, fullDiscovery, pickDiscovery, withCanonicalDiscovery, enrichCompactDiscovery } from "./discovery-metadata.js";
-export const VERSION = "0.6.0";
+export const VERSION = "0.6.1";
 // Same text as the live 402 `resource.description` of each paid endpoint, so a bazaar listing registered with it is attested.
 const UV_DESCR = {
   "/v1/encode-call": "Deterministic <50ms EVM ABI calldata encoder for DeFi ops (ERC-20 approve/revoke/transfer, WETH wrap/unwrap, Permit2, ERC-721, custom).",
@@ -944,6 +945,7 @@ export async function handleStats(env, origin) {
     updatedAt,
     ownTestPayments: n("ownTestPayments"),
     docs: origin + "/docs",
+    paymentFailures: await paymentFailureStats(env?.SWAPRAIL_DB, "2026-12-29 (v0.6.1)"),
     facilitators: facilitatorInfo(env)
   });
 }
@@ -1346,12 +1348,15 @@ function payStr(v) {
   return String(v);
 }
 
-export async function handlePaid(env, origin, body, sig2, sig1, R, creditKey = null) {
+export async function handlePaid(env, origin, body, sig2, sig1, R, creditKey = null, req = null) {
+  let origPayload, diagV, diagRq;
+  const diag = (stage, extra = {}) => recordPaymentFailure(env?.SWAPRAIL_DB, { path: R.path, req, sig2, sig1, stage, payload: origPayload, v: diagV, rq: diagRq, ownTest: isOwnTestPayer(payerOf(origPayload)), ...extra });
   // Credit Pass authentication for micro-endpoints (X-SwapRail-Key / Authorization: Bearer srk_...)
   if (creditKey && R.credits > 0) {
     const trimmedKey = String(creditKey).trim();
     if (!CREDIT_KEY_RE.test(trimmedKey) || !hasStore(env)) {
       if (!sig2 && !sig1) {
+        await diag("credit", { reason: "invalid_credit_key" });
         return paymentRequired(env, origin, "Credit Pass key invalid; pay via x402 or buy a Credit Pass at POST /v1/credit-pass", R);
       }
     } else {
@@ -1367,6 +1372,7 @@ export async function handlePaid(env, origin, body, sig2, sig1, R, creditKey = n
             : !notExpired
               ? "Credit Pass expired; pay via x402 or renew at POST /v1/credit-pass"
               : "Insufficient credits (need " + R.credits + ", have " + balance + "); pay via x402 or top up at POST /v1/credit-pass";
+          await diag("credit", { reason: !rec || !notExpired ? "invalid_credit_key" : "insufficient_credits" });
           return paymentRequired(env, origin, reason, R);
         }
       } else {
@@ -1414,28 +1420,33 @@ export async function handlePaid(env, origin, body, sig2, sig1, R, creditKey = n
   if (!sig2 && !sig1) return paymentRequired(env, origin, "PAYMENT-SIGNATURE header is required", R);
   let payload;
   try {
-    const raw = String(sig2 || sig1).trim();
-    payload = raw.startsWith("{") ? JSON.parse(raw) : unb64(raw);
+    payload = decodePayment(sig2 || sig1);
   } catch {
+    await diag("decode", { reason: "malformed_payment_header", raw: sig2 || sig1 });
     return paymentRequired(env, origin, "malformed payment header", R);
   }
-  const v = payload?.x402Version === 1 || payload?.x402Version === 2 ? payload.x402Version : (sig2 ? 2 : 1);
+  const v = paymentVersion(payload, !!sig2);
   const rq = buildReqs(env, origin, v, R);
+  origPayload = payload; diagV = v; diagRq = rq;
+  payload = normalizePayment(payload, v, rq);
   if (v === 2) payload = withCanonicalDiscovery(payload, R, () => paymentRequiredV2(env, origin, "", R), withBazaarEcho);
   const ver = await callFacilitator(env, "verify", v, payload, rq);
   const verifiedBy = ver?._facilitator || activeFacilitators(env)[0];
   if (!ver?.isValid) {
-    return paymentRequired(env, origin, "payment invalid: " + (ver?.invalidReason || ver?.error || "verification failed"), R);
+    await diag("verify", { fac: ver });
+    return paymentRequired(env, origin, "payment invalid: " + (ver?.invalidReason || ver?.error || ver?.errorType || "verification failed"), R);
   }
   try {
     R.validate(body, env);
   } catch (e) {
+    await diag("input", { reason: "invalid_input_after_verify", detail: String(e?.message || e) });
     return J({ error: String(e.message || e), charged: false, note: "Invalid input; payment was NOT settled." }, 400);
   }
   let res;
   try {
     res = await R.run(body, env);
   } catch (e) {
+    await diag("compute", { reason: e instanceof BadInput ? "invalid_input_after_verify" : "compute_failed", detail: String(e?.message || e) });
     return J({ error: String(e.message || e), charged: false, note: "Computation failed; payment was NOT settled." }, e instanceof BadInput ? 400 : 500);
   }
   if ((R.key === "creditPass" || R.key === "starterPass") && !(await creditStoreWritable(env))) {
@@ -1445,6 +1456,7 @@ export async function handlePaid(env, origin, body, sig2, sig1, R, creditKey = n
   if (st?._extResponses || st?._tried) console.log(JSON.stringify({ evt: "x402_settle", path: R.path, facilitator: facilitatorName(st._facilitator), success: !!st.success, bazaar: st._extResponses?.bazaar || null, tried: st._tried || null }));
   const sresp = { success: !!st?.success, transaction: st?.transaction || "", network: st?.network || rq.network, payer: st?.payer || ver.payer || "" };
   if (!st?.success) {
+    await diag("settle", { fac: st });
     return paymentRequired(env, origin, "settlement failed: " + (st?.errorReason || st?.error || "unknown"), R);
   }
   if (typeof R.afterSettle === "function") {
@@ -1930,7 +1942,7 @@ export const TOOLS = [
 async function mcpPaidCall(env, origin, args, R, ok, req) {
   const sig = payStr(args?.x402_payment);
   const creditKey = extractCreditKey(req, args);
-  const resp = await handlePaid(env, origin, args || {}, sig, null, R, creditKey);
+  const resp = await handlePaid(env, origin, args || {}, sig, null, R, creditKey, req);
   const data = await resp.json();
   return ok({
     content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
@@ -2040,7 +2052,7 @@ export default {
         return J(buildA2aDiscovery(origin));
       }
       if ((url.pathname === "/a2a" || url.pathname === "/a2a/") && req.method === "POST") {
-        return await handleA2a(req, env, origin, { J, X402_RES, handlePaid, quote, build, listChains });
+        return await handleA2a(req, env, origin, { J, X402_RES, handlePaid: (...a) => handlePaid(a[0], a[1], a[2], a[3], a[4], a[5], a[6], req), quote, build, listChains });
       }
       if (url.pathname === "/docs") {
         return H(buildDocsHtml(env, origin, ALL_X402, payToOf(env)));
@@ -2069,7 +2081,7 @@ export default {
         if ((R.key === "creditPass" || R.key === "starterPass") && creditKey && !body.existingKey && !body.apiKey) {
           body.existingKey = creditKey;
         }
-        return await handlePaid(env, origin, body, sig2, sig1, R, creditKey);
+        return await handlePaid(env, origin, body, sig2, sig1, R, creditKey, req);
       }
       if (url.pathname === "/.well-known/x402" || url.pathname === "/.well-known/x402.json") {
         return J(buildWellKnownX402(env, origin));
