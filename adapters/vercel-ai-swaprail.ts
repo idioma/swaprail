@@ -3,7 +3,7 @@
  *
  * Works with both:
  *  - Credit Pass: pass { apiKey: "srk_..." } -> sends X-SwapRail-Key header (1-5 cr/call)
- *  - x402 v2: pass { fetchFn: wrapFetchWithPayment(fetch, signer) } from @x402/fetch
+ *  - x402 v2: pass { fetchFn }, using wrapFetchWithPayment(fetch, client); see /docs for the x402Client setup
  */
 
 export interface VercelSwapRailConfig {

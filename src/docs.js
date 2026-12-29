@@ -7,8 +7,14 @@ export function buildDocsHtml(env, origin, allX402, payTo) {
   ).join("");
 
   const jsSnippet = [
-    "import { wrapFetchWithPayment } from '@x402/fetch';",
-    "const fetchPay = wrapFetchWithPayment(fetch, signer);",
+    "import { wrapFetchWithPayment, x402Client } from '@x402/fetch';",
+    "import { ExactEvmScheme } from '@x402/evm/exact/client';",
+    "import { privateKeyToAccount } from 'viem/accounts';",
+    "",
+    "// npm install @x402/fetch @x402/evm @x402/core viem",
+    "const wallet = privateKeyToAccount(process.env.EVM_PRIVATE_KEY);",
+    "const client = new x402Client().register('eip155:8453', new ExactEvmScheme(wallet));",
+    "const fetchPay = wrapFetchWithPayment(fetch, client);",
     "",
     "const res = await fetchPay('" + origin + "/v1/safe-build', {",
     "  method: 'POST',",

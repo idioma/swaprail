@@ -4,7 +4,7 @@ import { encodeCall, validateEncodeCallInput, ENCODE_OPS } from "./abi.js";
 import { handleA2a, buildAgentCard, buildA2aDiscovery } from "./a2a.js";
 import { buildDocsHtml } from "./docs.js";
 
-export const VERSION = "0.5.6";
+export const VERSION = "0.5.7";
 // Same text as the live 402 `resource.description` of each paid endpoint, so a bazaar listing registered with it is attested.
 const UV_DESCR = {
   "/v1/encode-call": "Deterministic <50ms EVM ABI calldata encoder for DeFi ops (ERC-20 approve/revoke/transfer, WETH wrap/unwrap, Permit2, ERC-721, custom).",
@@ -1543,8 +1543,14 @@ function buildX402Html(env, origin) {
     "  -d '{\"chain\":\"base\",\"token\":\"native\"}'"
   ].join("\n");
   const jsEx = [
-    "import { wrapFetchWithPayment } from '@x402/fetch';",
-    "const fetchPay = wrapFetchWithPayment(fetch, signer);",
+    "import { wrapFetchWithPayment, x402Client } from '@x402/fetch';",
+    "import { ExactEvmScheme } from '@x402/evm/exact/client';",
+    "import { privateKeyToAccount } from 'viem/accounts';",
+    "",
+    "// npm install @x402/fetch @x402/evm @x402/core viem",
+    "const wallet = privateKeyToAccount(process.env.EVM_PRIVATE_KEY);",
+    "const client = new x402Client().register('eip155:8453', new ExactEvmScheme(wallet));",
+    "const fetchPay = wrapFetchWithPayment(fetch, client);",
     "const res = await fetchPay('" + origin + "/v1/safe-build', {",
     "  method: 'POST',",
     "  headers: { 'content-type': 'application/json' },",

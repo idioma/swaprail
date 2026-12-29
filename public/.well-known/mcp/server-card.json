@@ -2,7 +2,7 @@
   "serverInfo": {
     "name": "swaprail",
     "title": "SwapRail",
-    "version": "0.5.6"
+    "version": "0.5.7"
   },
   "transport": {
     "type": "streamable-http",
