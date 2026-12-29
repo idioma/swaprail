@@ -882,6 +882,9 @@ export async function recordFreeCheck(env, req, kind) {
   await bumpStats(env, { [field]: 1 }, (c) => { c[field] = (Number(c[field]) || 0) + 1; });
 }
 
+// Own test payments (dedicated test-buyer wallet, or the mission wallet paying itself) are counted separately, never as paid calls.
+const OWN_TEST_PAYERS = new Set(["0x0f5a5ad5ad103bb899ff9718611197fd44e2934f", "0xf6c8eda067cad4784f1dfb0bf17498795d6c3d60"]);
+export const isOwnTestPayer = (a) => OWN_TEST_PAYERS.has(String(a || "").toLowerCase());
 export async function recordPaidCall(env, R, method) {
   const path = R?.path || "unknown";
   const entries = {};
@@ -938,6 +941,7 @@ export async function handleStats(env, origin) {
     paidCalls: { x402Settled: paidX402, creditPassCharged: paidCredit, creditPassPurchases: purchases, total: paidX402 + paidCredit + purchases },
     byEndpoint,
     updatedAt,
+    ownTestPayments: n("ownTestPayments"),
     docs: origin + "/docs",
     facilitators: facilitatorInfo(env)
   });
@@ -1455,7 +1459,8 @@ export async function handlePaid(env, origin, body, sig2, sig1, R, creditKey = n
     }
     if (extra && typeof extra === "object") Object.assign(res, extra);
   }
-  await recordPaidCall(env, R, "x402");
+  if (isOwnTestPayer(sresp.payer)) { await bumpStats(env, { ownTestPayments: 1 }, (c) => { c.ownTestPayments = (Number(c.ownTestPayments) || 0) + 1; }); res.ownTest = true; }
+  else await recordPaidCall(env, R, "x402");
   res.billing = { paid: true, method: "x402", priceUsd: R.priceUsd, settlement: sresp };
   const enc = b64(sresp);
   return J(res, 200, { "PAYMENT-RESPONSE": enc, "X-PAYMENT-RESPONSE": enc });
