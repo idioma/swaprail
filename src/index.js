@@ -4,7 +4,8 @@ import { encodeCall, validateEncodeCallInput, ENCODE_OPS } from "./abi.js";
 import { handleA2a, buildAgentCard, buildA2aDiscovery } from "./a2a.js";
 import { buildDocsHtml } from "./docs.js";
 
-export const VERSION = "0.5.7";
+import { callFacilitator as routeFacilitator, activeFacilitators, facilitatorInfo, facilitatorName, withBazaarEcho } from "./cdp-facilitator.js";
+export const VERSION = "0.6.0";
 // Same text as the live 402 `resource.description` of each paid endpoint, so a bazaar listing registered with it is attested.
 const UV_DESCR = {
   "/v1/encode-call": "Deterministic <50ms EVM ABI calldata encoder for DeFi ops (ERC-20 approve/revoke/transfer, WETH wrap/unwrap, Permit2, ERC-721, custom).",
@@ -937,7 +938,8 @@ export async function handleStats(env, origin) {
     paidCalls: { x402Settled: paidX402, creditPassCharged: paidCredit, creditPassPurchases: purchases, total: paidX402 + paidCredit + purchases },
     byEndpoint,
     updatedAt,
-    docs: origin + "/docs"
+    docs: origin + "/docs",
+    facilitators: facilitatorInfo(env)
   });
 }
 
@@ -1290,8 +1292,9 @@ export function buildReqs(env, origin, v, R) {
   };
 }
 
-export function paymentRequired(env, origin, err, R) {
-  const pr2 = {
+// v0.6.0: x402 v2 PaymentRequired, also reused to attach bazaar discovery to payments whose client did not echo it.
+export function paymentRequiredV2(env, origin, err, R) {
+  return {
     x402Version: 2,
     error: err,
     resource: { url: origin + R.path, description: R.descr, mimeType: "application/json", serviceName: "SwapRail", tags: R.tags, iconUrl: origin + "/logo-400.png" },
@@ -1307,6 +1310,10 @@ export function paymentRequired(env, origin, err, R) {
       }
     }
   };
+}
+
+export function paymentRequired(env, origin, err, R) {
+  const pr2 = paymentRequiredV2(env, origin, err, R);
   const body402 = {
     x402Version: 1,
     error: err,
@@ -1322,14 +1329,9 @@ export function paymentRequired(env, origin, err, R) {
   return new Response(JSON.stringify(body402), { status: 402, headers: { "content-type": "application/json; charset=utf-8", ...CORS_HEADERS, "PAYMENT-REQUIRED": b64(pr2) } });
 }
 
-async function callFacilitator(op, v, payload, rq) {
-  const r = await fetch(FACILITATOR + "/" + op, {
-    method: "POST",
-    headers: { "content-type": "application/json", "user-agent": "swaprail/" + VERSION },
-    body: JSON.stringify({ x402Version: v, paymentPayload: payload, paymentRequirements: rq }),
-    signal: AbortSignal.timeout(op === "settle" ? 30000 : 15000)
-  });
-  try { return await r.json(); } catch { return { error: "facilitator HTTP " + r.status }; }
+// v0.6.0: CDP facilitator first (when CDP_ENABLED="1" and secrets are set), PayAI fallback. prefer pins settle to the facilitator that verified.
+async function callFacilitator(env, op, v, payload, rq, prefer) {
+  return routeFacilitator(env, op, { x402Version: v, paymentPayload: payload, paymentRequirements: rq }, prefer);
 }
 
 function payStr(v) {
@@ -1413,7 +1415,9 @@ export async function handlePaid(env, origin, body, sig2, sig1, R, creditKey = n
   }
   const v = payload?.x402Version === 1 || payload?.x402Version === 2 ? payload.x402Version : (sig2 ? 2 : 1);
   const rq = buildReqs(env, origin, v, R);
-  const ver = await callFacilitator("verify", v, payload, rq);
+  if (v === 2) payload = withBazaarEcho(payload, paymentRequiredV2(env, origin, "", R));
+  const ver = await callFacilitator(env, "verify", v, payload, rq);
+  const verifiedBy = ver?._facilitator || activeFacilitators(env)[0];
   if (!ver?.isValid) {
     return paymentRequired(env, origin, "payment invalid: " + (ver?.invalidReason || ver?.error || "verification failed"), R);
   }
@@ -1431,7 +1435,8 @@ export async function handlePaid(env, origin, body, sig2, sig1, R, creditKey = n
   if ((R.key === "creditPass" || R.key === "starterPass") && !(await creditStoreWritable(env))) {
     return J({ error: "Credit Pass storage is temporarily unavailable; payment was NOT settled", charged: false }, 503, { "Retry-After": "60" });
   }
-  const st = await callFacilitator("settle", v, payload, rq);
+  const st = await callFacilitator(env, "settle", v, payload, rq, verifiedBy);
+  if (st?._extResponses || st?._tried) console.log(JSON.stringify({ evt: "x402_settle", path: R.path, facilitator: facilitatorName(st._facilitator), success: !!st.success, bazaar: st._extResponses?.bazaar || null, tried: st._tried || null }));
   const sresp = { success: !!st?.success, transaction: st?.transaction || "", network: st?.network || rq.network, payer: st?.payer || ver.payer || "" };
   if (!st?.success) {
     return paymentRequired(env, origin, "settlement failed: " + (st?.errorReason || st?.error || "unknown"), R);
@@ -2067,7 +2072,7 @@ export default {
         if (wantJson) return J(buildPricingCatalog(env, origin));
         return H(buildX402Html(env, origin));
       }
-      if (url.pathname === "/health") return J({ ok: true, version: VERSION });
+      if (url.pathname === "/health") return J({ ok: true, version: VERSION, facilitators: facilitatorInfo(env) });
       if (url.pathname === "/stats") return await handleStats(env, origin);
       if (url.pathname === "/v1/info") return J({
         name: "SwapRail", version: VERSION, chains: Object.keys(CHAINS),

@@ -18,6 +18,9 @@ binding = "SWAPRAIL_KV"
 id = "d7bcaf1f4a2b4a7184b9e1fdbd6fd8ec"
 
 [vars]
+# v0.6.0: x402 settlement via Coinbase CDP facilitator first, PayAI fallback. CDP is used only if CDP_ENABLED="1" and secrets CDP_API_KEY_ID / CDP_API_KEY_SECRET are set.
+FACILITATORS = "https://api.cdp.coinbase.com/platform/v2/x402,https://facilitator.payai.network"
+CDP_ENABLED = "1"
 FEE_BPS = "15"
 FEE_RECEIVER = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60"
 PAY_TO = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60"
