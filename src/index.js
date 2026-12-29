@@ -5,6 +5,7 @@ import { handleA2a, buildAgentCard, buildA2aDiscovery } from "./a2a.js";
 import { buildDocsHtml } from "./docs.js";
 
 import { callFacilitator as routeFacilitator, activeFacilitators, facilitatorInfo, facilitatorName, withBazaarEcho } from "./cdp-facilitator.js";
+import { discoveryDescription, discoveryInputExample, fullDiscovery, pickDiscovery, withCanonicalDiscovery, enrichCompactDiscovery } from "./discovery-metadata.js";
 export const VERSION = "0.6.0";
 // Same text as the live 402 `resource.description` of each paid endpoint, so a bazaar listing registered with it is attested.
 const UV_DESCR = {
@@ -1282,7 +1283,7 @@ export function buildReqs(env, origin, v, R) {
     network: "base",
     maxAmountRequired: R.price,
     resource: origin + R.path,
-    description: R.descr,
+    description: discoveryDescription(R, R.descr),
     mimeType: "application/json",
     payTo,
     maxTimeoutSeconds: 120,
@@ -1301,13 +1302,13 @@ export function paymentRequiredV2(env, origin, err, R) {
   return {
     x402Version: 2,
     error: err,
-    resource: { url: origin + R.path, description: R.descr, mimeType: "application/json", serviceName: "SwapRail", tags: R.tags, iconUrl: origin + "/logo-400.png" },
+    resource: { url: origin + R.path, description: discoveryDescription(R, R.descr), mimeType: "application/json", serviceName: "SwapRail", tags: R.tags, iconUrl: origin + "/logo-400.png" },
     accepts: [buildReqs(env, origin, 2, R)],
     extensions: {
       bazaar: {
         info: {
           discoverable: true,
-          input: { type: "http", method: "POST", bodyType: "json", body: R.example },
+          input: { type: "http", method: "POST", bodyType: "json", body: discoveryInputExample(R, R.example) },
           output: { type: "json", example: R.outputExample }
         },
         schema: bazaarSchema(compactSchema(R.schema))
@@ -1326,10 +1327,11 @@ export function paymentRequired(env, origin, err, R) {
     facilitator: FACILITATOR,
     x402Guide: origin + "/x402",
     guarantee: "Pay-after-success: verified first, computed, then settled. Never charged if the check fails.",
-    example_body: R.example,
+    example_body: discoveryInputExample(R, R.example),
     paymentRequired: pr2
   };
   if ((R.key === "creditPass" || R.key === "starterPass")) body402.x402FetchV1Hint = "Legacy x402-fetch v1 defaults maxValue to 0.10 USDC: pass BigInt(1_000_000) as 3rd arg to wrapFetchWithPayment, or use POST /v1/starter-pass ($0.10 USDC = 50 credits).";
+  enrichCompactDiscovery(R, pr2, body402);
   return new Response(JSON.stringify(body402), { status: 402, headers: { "content-type": "application/json; charset=utf-8", ...CORS_HEADERS, "PAYMENT-REQUIRED": b64(pr2) } });
 }
 
@@ -1419,7 +1421,7 @@ export async function handlePaid(env, origin, body, sig2, sig1, R, creditKey = n
   }
   const v = payload?.x402Version === 1 || payload?.x402Version === 2 ? payload.x402Version : (sig2 ? 2 : 1);
   const rq = buildReqs(env, origin, v, R);
-  if (v === 2) payload = withBazaarEcho(payload, paymentRequiredV2(env, origin, "", R));
+  if (v === 2) payload = withCanonicalDiscovery(payload, R, () => paymentRequiredV2(env, origin, "", R), withBazaarEcho);
   const ver = await callFacilitator(env, "verify", v, payload, rq);
   const verifiedBy = ver?._facilitator || activeFacilitators(env)[0];
   if (!ver?.isValid) {
@@ -1493,6 +1495,7 @@ export function buildWellKnownX402(env, origin) {
       url: origin + R.path,
       method: "POST",
       description: R.descr,
+      discovery: pickDiscovery(fullDiscovery(R, paymentRequiredV2(env, origin, "", R))),
       mimeType: "application/json",
       price: R.priceLabel,
       priceUsd: R.priceUsd,
