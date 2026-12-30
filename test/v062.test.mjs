@@ -1,4 +1,4 @@
-// v0.6.3: complete public discovery metadata and actionable free-to-paid upgrades.
+// v0.6.4: complete public discovery metadata and actionable free-to-paid upgrades.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker, { X402_RES, quote } from "../src/index.js";
@@ -8,7 +8,7 @@ const ORIGIN = "https://swaprail.aiutino-sfida.workers.dev";
 const USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 const ENV = { PAY_TO: "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60", FEE_RECEIVER: "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60" };
 
-test("v0.6.3: public 402 responses carry complete discovery metadata and prepaid options", async () => {
+test("v0.6.4: public 402 responses carry complete discovery metadata and prepaid options", async () => {
   for (const R of Object.values(X402_RES)) {
     const r = await worker.fetch(new Request(ORIGIN + R.path, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), ENV, { waitUntil() {} });
     assert.equal(r.status, 402, R.path);
@@ -24,7 +24,7 @@ test("v0.6.3: public 402 responses carry complete discovery metadata and prepaid
   }
 });
 
-test("v0.6.3: free quote upgrade options contain valid paid request bodies", async () => {
+test("v0.6.4: free quote upgrade options contain valid paid request bodies", async () => {
   const original = globalThis.fetch;
   globalThis.fetch = async (url) => {
     if (String(url).includes("aggregator-api.kyberswap.com") && String(url).includes("/api/v1/routes")) {

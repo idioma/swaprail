@@ -7,7 +7,7 @@ import { buildDocsHtml } from "./docs.js";
 import { recordPaymentFailure, paymentFailureStats, payerOf } from "./payment-failures.js";
 import { callFacilitator as routeFacilitator, activeFacilitators, facilitatorInfo, facilitatorName, withBazaarEcho, decodePayment, paymentVersion, normalizePayment } from "./cdp-facilitator.js";
 import { discoveryDescription, discoveryInputExample, fullDiscovery, pickDiscovery, withCanonicalDiscovery, enrichCompactDiscovery } from "./discovery-metadata.js";
-export const VERSION = "0.6.3";
+export const VERSION = "0.6.4";
 // Same text as the live 402 `resource.description` of each paid endpoint, so a bazaar listing registered with it is attested.
 const UV_DESCR = {
   "/v1/encode-call": "Deterministic <50ms EVM ABI calldata encoder for DeFi ops (ERC-20 approve/revoke/transfer, WETH wrap/unwrap, Permit2, ERC-721, custom).",
@@ -29,7 +29,10 @@ const UV_TAGS = {
 };
 export const TXGUARD_BASE = "https://txguard.app";
 export const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+// v0.6.4: public metadata names the primary facilitator (Coinbase CDP); PayAI remains the fallback (see FACILITATORS).
 export const FACILITATOR = "https://facilitator.payai.network";
+// Public metadata names the primary facilitator (Coinbase CDP); PayAI remains the fallback.
+export const FACILITATOR_PRIMARY = "https://api.cdp.coinbase.com/platform/v2/x402";
 export const DEFAULT_PAY_TO = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60";
 
 export const CHAINS = {
@@ -1326,7 +1329,7 @@ export function paymentRequired(env, origin, err, R) {
     error: err,
     accepts: [buildReqs(env, origin, 1, R)],
     price: R.priceLabel,
-    facilitator: FACILITATOR,
+    facilitator: FACILITATOR_PRIMARY, facilitatorFallback: FACILITATOR,
     x402Guide: origin + "/x402",
     guarantee: "Pay-after-success: verified first, computed, then settled. Never charged if the check fails.",
     example_body: discoveryInputExample(R, R.example),
@@ -1493,7 +1496,7 @@ export function buildWellKnownX402(env, origin) {
     asset: USDC_BASE,
     network: "base",
     networkId: "eip155:8453",
-    facilitator: FACILITATOR,
+    facilitator: FACILITATOR_PRIMARY, facilitatorFallback: FACILITATOR,
     x402Guide: origin + "/x402",
     pricingCatalog: origin + "/v1/pricing",
     skill: origin + "/skill.md",
@@ -1534,7 +1537,7 @@ export function buildPricingCatalog(env, origin) {
     asset: USDC_BASE,
     currency: "USDC",
     payTo: payToOf(env),
-    facilitator: FACILITATOR,
+    facilitator: FACILITATOR_PRIMARY, facilitatorFallback: FACILITATOR,
     guarantee: "Pay-after-success: payment is verified first, computation runs, and settlement happens only on success.",
     freeEndpoints: [
       { method: "GET/POST", path: "/v1/quote", description: "Best-price swap quote across 10 EVM chains (0.15% on-chain swap fee when executed)" },
@@ -1589,13 +1592,13 @@ function buildX402Html(env, origin) {
     "<title>SwapRail x402 API — Micro-Priced Multi-Chain DEX &amp; Safe Swap Endpoints</title>",
     "<style>body{font-family:system-ui,-apple-system,sans-serif;max-width:860px;margin:2rem auto;padding:0 1rem;line-height:1.6;color:#111}code,pre{background:#f4f4f6;padding:.15rem .35rem;border-radius:4px}pre{padding:1rem;overflow-x:auto}table{width:100%;border-collapse:collapse;margin:1rem 0}th,td{border:1px solid #ddd;padding:.6rem;text-align:left}th{background:#fafafa}</style>",
     "</head><body><h1>SwapRail x402 v2 API (v" + VERSION + ")</h1>",
-    "<p>Micro-priced Base USDC x402 endpoints for AI agents: multi-chain DEX spot prices, TxGuard-verified swap quotes, and safe unsigned swap calldata across 10 EVM chains. Pay-after-success via PayAI facilitator.</p>",
+    "<p>Micro-priced Base USDC x402 endpoints for AI agents: multi-chain DEX spot prices, TxGuard-verified swap quotes, and safe unsigned swap calldata across 10 EVM chains. Pay-after-success via the Coinbase CDP facilitator (PayAI fallback).</p>",
     "<table><thead><tr><th>Endpoint</th><th>Price (Base USDC)</th><th>What you get</th></tr></thead><tbody>" + rows + "</tbody></table>",
     "<h2>Payment Details</h2><ul>",
     "<li><strong>Protocol:</strong> x402 v2 (<code>PAYMENT-REQUIRED</code> / <code>PAYMENT-SIGNATURE</code>) &amp; v1 (<code>X-PAYMENT</code>)</li>",
     "<li><strong>Network:</strong> Base (<code>eip155:8453</code>) — USDC <code>" + USDC_BASE + "</code></li>",
     "<li><strong>PayTo:</strong> <code>" + payToOf(env) + "</code></li>",
-    "<li><strong>Facilitator:</strong> <code>" + FACILITATOR + "</code></li>",
+    "<li><strong>Facilitator:</strong> <code>" + FACILITATOR_PRIMARY + "</code> (Coinbase CDP, primary; PayAI <code>" + FACILITATOR + "</code> fallback)</li>",
     "<li><strong>Discovery:</strong> <a href='/.well-known/x402'>/.well-known/x402</a> | <a href='/v1/pricing'>/v1/pricing</a> | <a href='/openapi.json'>/openapi.json</a> | <a href='/x402?format=json'>JSON catalog</a></li>",
     "</ul><h2>Quickstart (curl)</h2><pre>" + curlEx + "</pre>",
     "<h2>Prepaid Credit Passes ($0.10 = 50 cr Starter / $1.00 = 600 cr, 90-day TTL)</h2><p>Call <code>POST /v1/starter-pass</code> ($0.10 USDC = 50 credits, <code>x402-fetch</code> v1 compatible) or <code>POST /v1/credit-pass</code> ($1.00 USDC = 600 credits) via x402 to receive a <code>srk_...</code> key, then send <code>X-SwapRail-Key: srk_...</code> or <code>Authorization: Bearer srk_...</code> on all 5 micro-endpoints (1-5 credits/call). Check balance via <code>GET /v1/credit-balance</code>.</p>",
@@ -2114,7 +2117,7 @@ export default {
           network: "eip155:8453",
           asset: USDC_BASE,
           payTo: payToOf(env),
-          facilitator: FACILITATOR,
+          facilitator: FACILITATOR_PRIMARY, facilitatorFallback: FACILITATOR,
           discovery: origin + "/.well-known/x402",
           guide: origin + "/x402",
           pricing: origin + "/v1/pricing",
