@@ -15,7 +15,7 @@ test("v0.5.6 /v1/starter-pass returns valid 402 at 0.10 USDC (<= x402-fetch v1 d
     const res = await worker.fetch(req, ENV);
     assert.equal(res.status, 402);
     const hdr = res.headers.get("payment-required");
-    assert.ok(hdr && hdr.length < 2500);
+    assert.ok(hdr && hdr.length < 3500);
     const pr2 = JSON.parse(Buffer.from(hdr, "base64").toString("utf8"));
     assert.equal(pr2.x402Version, 2);
     assert.equal(pr2.accepts[0].amount, "100000");

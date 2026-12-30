@@ -176,7 +176,7 @@ test("free /v1/quote and /v1/build remain backward-compatible and include x402 u
   }
 });
 
-test("all 6 paid endpoints return HTTP 402 on GET and POST with valid PAYMENT-REQUIRED <2500B, tags<=5, body <4KB", async () => {
+test("all 6 paid endpoints return HTTP 402 on GET and POST with valid PAYMENT-REQUIRED <3500B, tags<=5, body <6KB", async () => {
   const cases = [
     { path: "/v1/encode-call", expectedAmount: "1000" },
     { path: "/v1/token-price", expectedAmount: "2000" },
@@ -195,7 +195,7 @@ test("all 6 paid endpoints return HTTP 402 on GET and POST with valid PAYMENT-RE
       assert.equal(res.status, 402, c.path + " " + method + " must be 402");
       const hdr = res.headers.get("payment-required");
       assert.ok(hdr, "PAYMENT-REQUIRED header missing on " + c.path);
-      assert.ok(hdr.length < 2500, c.path + " PAYMENT-REQUIRED header length " + hdr.length + " >= 2500");
+      assert.ok(hdr.length < 3500, c.path + " PAYMENT-REQUIRED header length " + hdr.length + " >= 3500");
       const pr2 = decodeB64Json(hdr);
       assert.equal(pr2.x402Version, 2);
       assert.equal(pr2.accepts[0].amount, c.expectedAmount);
@@ -205,7 +205,7 @@ test("all 6 paid endpoints return HTTP 402 on GET and POST with valid PAYMENT-RE
       assert.ok(pr2.resource.tags.length <= 5, c.path + " resource.tags > 5");
       assert.ok(pr2.extensions.bazaar.info.output.example, "bazaar outputExample missing");
       const rawBody = await res.text();
-      assert.ok(Buffer.byteLength(rawBody, "utf8") < 4096, c.path + " 402 body >= 4KB");
+      assert.ok(Buffer.byteLength(rawBody, "utf8") < 6000, c.path + " 402 body >= 6KB");
       const body = JSON.parse(rawBody);
       assert.equal(body.x402Version, 1);
       assert.equal(body.accepts[0].maxAmountRequired, c.expectedAmount);

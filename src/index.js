@@ -7,7 +7,7 @@ import { buildDocsHtml } from "./docs.js";
 import { recordPaymentFailure, paymentFailureStats, payerOf } from "./payment-failures.js";
 import { callFacilitator as routeFacilitator, activeFacilitators, facilitatorInfo, facilitatorName, withBazaarEcho, decodePayment, paymentVersion, normalizePayment } from "./cdp-facilitator.js";
 import { discoveryDescription, discoveryInputExample, fullDiscovery, pickDiscovery, withCanonicalDiscovery, enrichCompactDiscovery } from "./discovery-metadata.js";
-export const VERSION = "0.6.1";
+export const VERSION = "0.6.2";
 // Same text as the live 402 `resource.description` of each paid endpoint, so a bazaar listing registered with it is attested.
 const UV_DESCR = {
   "/v1/encode-call": "Deterministic <50ms EVM ABI calldata encoder for DeFi ops (ERC-20 approve/revoke/transfer, WETH wrap/unwrap, Permit2, ERC-721, custom).",
@@ -365,8 +365,8 @@ export async function quote(env, p) {
       tip: "Pass precheck: true to automatically run a free TxGuard token safety check on tokenOut."
     },
     upgrade: {
-      proQuote: { endpoint: "POST /v1/pro-quote", price: "$0.002 USDC (x402 Base)", includes: "Best-route quote + automatic live TxGuard safety verdict + gas USD & slippage guidance" },
-      tokenPrice: { endpoint: "POST /v1/token-price", price: "$0.002 USDC (x402 Base)", includes: "Multi-chain DEX spot price + DeFiLlama USD value + liquidity/impact check" }
+      proQuote: { url: "https://swaprail.aiutino-sfida.workers.dev/v1/pro-quote", method: "POST", network: "eip155:8453", paymentHeader: "PAYMENT-SIGNATURE", creditHeader: "X-SwapRail-Key", amountAtomic: "2000", credits: 2, body: { chain: q.chain, tokenIn: p.tokenIn, tokenOut: p.tokenOut, amountIn: String(p.amountIn) }, endpoint: "POST /v1/pro-quote", price: "$0.002 USDC (x402 Base)", includes: "Best-route quote + automatic live TxGuard safety verdict + gas USD & slippage guidance" },
+      tokenPrice: { url: "https://swaprail.aiutino-sfida.workers.dev/v1/token-price", method: "POST", network: "eip155:8453", paymentHeader: "PAYMENT-SIGNATURE", creditHeader: "X-SwapRail-Key", amountAtomic: "2000", credits: 2, body: { chain: q.chain, token: p.tokenOut }, endpoint: "POST /v1/token-price", price: "$0.002 USDC (x402 Base)", includes: "Multi-chain DEX spot price + DeFiLlama USD value + liquidity/impact check" }
     }
   };
   if (wantPrecheck(p.precheck)) {
@@ -425,7 +425,7 @@ export async function build(env, p) {
       tip: "Pass precheck: true to automatically run a free TxGuard pre-sign tx verdict."
     },
     upgrade: {
-      safeBuild: { endpoint: "POST /v1/safe-build", price: "$0.005 USDC (x402 Base)", includes: "Unsigned swap calldata + live TxGuard pre-sign simulation & honeypot verdict; automatically omits unsignedTx on BLOCK" }
+      safeBuild: { url: "https://swaprail.aiutino-sfida.workers.dev/v1/safe-build", method: "POST", network: "eip155:8453", paymentHeader: "PAYMENT-SIGNATURE", creditHeader: "X-SwapRail-Key", amountAtomic: "5000", credits: 5, body: { chain: q.chain, tokenIn: p.tokenIn, tokenOut: p.tokenOut, amountIn: String(p.amountIn), sender: p.sender, ...(p.recipient !== undefined ? { recipient } : {}), slippageBps: slip }, endpoint: "POST /v1/safe-build", price: "$0.005 USDC (x402 Base)", includes: "Unsigned swap calldata + live TxGuard pre-sign simulation & honeypot verdict; automatically omits unsignedTx on BLOCK" }
     }
   };
   if (wantPrecheck(p.precheck)) {
@@ -1330,6 +1330,7 @@ export function paymentRequired(env, origin, err, R) {
     x402Guide: origin + "/x402",
     guarantee: "Pay-after-success: verified first, computed, then settled. Never charged if the check fails.",
     example_body: discoveryInputExample(R, R.example),
+    ...((R.key === "creditPass" || R.key === "starterPass") ? {} : { prepaid: { starterPass: origin + "/v1/starter-pass", price: "0.10 USDC", credits: 50, authHeader: "X-SwapRail-Key" } }),
     paymentRequired: pr2
   };
   if ((R.key === "creditPass" || R.key === "starterPass")) body402.x402FetchV1Hint = "Legacy x402-fetch v1 defaults maxValue to 0.10 USDC: pass BigInt(1_000_000) as 3rd arg to wrapFetchWithPayment, or use POST /v1/starter-pass ($0.10 USDC = 50 credits).";
