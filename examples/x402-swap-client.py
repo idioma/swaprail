@@ -15,7 +15,7 @@ import sys
 import urllib.error
 import urllib.request
 
-BASE_URL = os.environ.get("SWAPRAIL_URL", "https://swaprail.aiutino-sfida.workers.dev")
+BASE_URL = os.environ.get("SWAPRAIL_URL", "https://swaprail.txguard.app")
 USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
 
 PAID_ENDPOINTS = [

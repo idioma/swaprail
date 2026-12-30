@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SwapRail Batch Token Prices runner (Credit Pass or x402 challenge inspection)
-const BASE = process.env.SWAPRAIL_URL || "https://swaprail.aiutino-sfida.workers.dev";
+const BASE = process.env.SWAPRAIL_URL || "https://swaprail.txguard.app";
 const API_KEY = process.env.SWAPRAIL_API_KEY || "";
 
 const args = process.argv.slice(2);

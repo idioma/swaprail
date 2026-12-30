@@ -875,7 +875,7 @@ test("v0.5.2: homepage, MCP server card, README and docs feature Credit Pass, Ve
   assert.equal(card.paidEndpoints.length, 7);
   assert.equal(card.chains.supported.length, 10);
   assert.equal(card.verification.x402Trust.status, "verified-provider");
-  assert.equal(card.companion.txguard, "https://txguard.aiutino-sfida.workers.dev");
+  assert.equal(card.companion.txguard, "https://txguard.app");
   assert.match(card.authentication.optionalPayment.creditPassDetails.price, /600 credits/);
   const readme = fs.readFileSync(new URL("../README.md", import.meta.url), "utf8");
   assert.ok(readme.includes("examples/starters/"));

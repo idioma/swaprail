@@ -1,21 +1,23 @@
 # SwapRail
 
+**Public address (v0.6.3):** The canonical public URL is https://swaprail.txguard.app. The previous URL https://swaprail.aiutino-sfida.workers.dev still works with the same service, prices, and credits. TxGuard is at https://txguard.app; https://txguard.aiutino-sfida.workers.dev also still works.
+
 Non-custodial best-price token swaps and micro-priced **x402 v2** DeFi endpoints on 10 EVM chains, for people and AI agents. **Remote MCP server, REST API, x402 v2 provider, and web app. No account, no API key.**
 
-- Web app (Base): https://swaprail.aiutino-sfida.workers.dev
-- **MCP endpoint (Streamable HTTP):** `https://swaprail.aiutino-sfida.workers.dev/mcp`
-- **x402 v2 Discovery & Guide:** https://swaprail.aiutino-sfida.workers.dev/.well-known/x402 · https://swaprail.aiutino-sfida.workers.dev/x402
-- **OpenAPI 3.1:** https://swaprail.aiutino-sfida.workers.dev/openapi.json
-- **APIs.json 0.18:** https://swaprail.aiutino-sfida.workers.dev/apis.json
-- **Agent docs & skill:** https://swaprail.aiutino-sfida.workers.dev/llms.txt · https://swaprail.aiutino-sfida.workers.dev/skill.md
+- Web app (Base): https://swaprail.txguard.app
+- **MCP endpoint (Streamable HTTP):** `https://swaprail.txguard.app/mcp`
+- **x402 v2 Discovery & Guide:** https://swaprail.txguard.app/.well-known/x402 · https://swaprail.txguard.app/x402
+- **OpenAPI 3.1:** https://swaprail.txguard.app/openapi.json
+- **APIs.json 0.18:** https://swaprail.txguard.app/apis.json
+- **Agent docs & skill:** https://swaprail.txguard.app/llms.txt · https://swaprail.txguard.app/skill.md
 - **Official MCP Registry:** `dev.workers.aiutino-sfida.swaprail/swaprail`
-- **Companion Pre-Sign Firewall:** [TxGuard](https://txguard.aiutino-sfida.workers.dev) (live Cloudflare Service Binding)
+- **Companion Pre-Sign Firewall:** [TxGuard](https://txguard.app) (live Cloudflare Service Binding)
 
 ## 1-Click MCP Install
 
-- **Cursor:** [Install SwapRail in Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=swaprail&config=eyJ1cmwiOiJodHRwczovL3N3YXByYWlsLmFpdXRpbm8tc2ZpZGEud29ya2Vycy5kZXYvbWNwIn0=)
-- **VS Code:** [Install SwapRail in VS Code](vscode:mcp/install?%7B%22name%22%3A%22swaprail%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fswaprail.aiutino-sfida.workers.dev%2Fmcp%22%7D)
-- **Claude Code:** `claude mcp add --transport http swaprail https://swaprail.aiutino-sfida.workers.dev/mcp`
+- **Cursor:** [Install SwapRail in Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=swaprail&config=eyJ1cmwiOiJodHRwczovL3N3YXByYWlsLnR4Z3VhcmQuYXBwL21jcCJ9)
+- **VS Code:** [Install SwapRail in VS Code](vscode:mcp/install?%7B%22name%22%3A%22swaprail%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fswaprail.txguard.app%2Fmcp%22%7D)
+- **Claude Code:** `claude mcp add --transport http swaprail https://swaprail.txguard.app/mcp`
 
 Or add to your `mcpServers` JSON config (see [llms-install.md](llms-install.md)).
 

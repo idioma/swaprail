@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SwapRail Safe Swap runner (supports free /v1/quote and Credit Pass / x402 /v1/safe-build)
-const BASE = process.env.SWAPRAIL_URL || "https://swaprail.aiutino-sfida.workers.dev";
+const BASE = process.env.SWAPRAIL_URL || "https://swaprail.txguard.app";
 const API_KEY = process.env.SWAPRAIL_API_KEY || "";
 
 const args = process.argv.slice(2);

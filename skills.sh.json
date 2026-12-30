@@ -3,7 +3,7 @@
   "version": "0.5.0",
   "description": "Non-custodial EVM swaps, deterministic ABI calldata encoding, batch token pricing, and TxGuard pre-sign safety across 10 EVM chains via x402 v2 or SwapRail Credit Pass.",
   "repository": "https://github.com/idioma/swaprail",
-  "homepage": "https://swaprail.aiutino-sfida.workers.dev",
+  "homepage": "https://swaprail.txguard.app",
   "skills": [
     {
       "name": "swaprail-safe-swap",

@@ -8,7 +8,7 @@ description: Deterministically encode EVM ABI calldata in <50ms for DeFi operati
 Encode ready-to-sign EVM transaction calldata deterministically in <50ms with built-in safety hints.
 
 ## Endpoint
-- `POST https://swaprail.aiutino-sfida.workers.dev/v1/encode-call` ($0.001 USDC on Base or 1 Credit Pass credit)
+- `POST https://swaprail.txguard.app/v1/encode-call` ($0.001 USDC on Base or 1 Credit Pass credit)
 
 ## Quick Run
 ```bash

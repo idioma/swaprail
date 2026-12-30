@@ -58,7 +58,7 @@ export class SwapRailActionProvider {
   private readonly fetchFn: typeof fetch;
 
   constructor(config: SwapRailProviderConfig = {}) {
-    this.baseUrl = (config.baseUrl || "https://swaprail.aiutino-sfida.workers.dev").replace(/\/+$/, "");
+    this.baseUrl = (config.baseUrl || "https://swaprail.txguard.app").replace(/\/+$/, "");
     this.apiKey = config.apiKey;
     this.fetchFn = config.fetchFn || globalThis.fetch.bind(globalThis);
   }

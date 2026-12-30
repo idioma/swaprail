@@ -8,8 +8,8 @@ description: Fetch live USD + DEX spot prices, 24h change, and liquidity depth f
 Retrieve real-time DEX spot prices (KyberSwap) and USD prices (DeFiLlama) with liquidity depth & 24h change across 10 EVM chains.
 
 ## Endpoints
-- Single token ($0.002 USDC or 2 credits): `POST https://swaprail.aiutino-sfida.workers.dev/v1/token-price`
-- Batch up to 20 tokens ($0.005 USDC or 5 credits): `POST https://swaprail.aiutino-sfida.workers.dev/v1/token-prices`
+- Single token ($0.002 USDC or 2 credits): `POST https://swaprail.txguard.app/v1/token-price`
+- Batch up to 20 tokens ($0.005 USDC or 5 credits): `POST https://swaprail.txguard.app/v1/token-prices`
 
 ## Quick Run
 ```bash

@@ -1,6 +1,6 @@
 // Minimal example: quote and build a swap with SwapRail (no dependencies, Node 18+).
 // Usage: node swap-agent.mjs 0xYourWalletAddress
-const BASE = "https://swaprail.aiutino-sfida.workers.dev";
+const BASE = "https://swaprail.txguard.app";
 const sender = process.argv[2] || "0x000000000000000000000000000000000000dEaD";
 const args = { chain: "base", tokenIn: "native", tokenOut: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", amountIn: "1000000000000000", sender };
 async function call(name, a) {

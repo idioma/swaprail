@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "swaprail-x402-examples"
-version = "0.6.2"
+version = "0.6.3"
 description = "Python x402 v2 client examples for SwapRail (EVM swaps, ABI calldata encoding, batch token prices, A2A)"
 readme = "README.md"
 license = { text = "MIT" }
@@ -16,6 +16,6 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://swaprail.aiutino-sfida.workers.dev"
-Documentation = "https://swaprail.aiutino-sfida.workers.dev/docs"
+Homepage = "https://swaprail.txguard.app"
+Documentation = "https://swaprail.txguard.app/docs"
 Repository = "https://github.com/idioma/swaprail"

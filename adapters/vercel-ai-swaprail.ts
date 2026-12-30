@@ -19,7 +19,7 @@ export interface SwapRailToolDef<TInput = Record<string, unknown>, TOutput = unk
 }
 
 export function createSwapRailTools(config: VercelSwapRailConfig = {}) {
-  const baseUrl = (config.baseUrl || "https://swaprail.aiutino-sfida.workers.dev").replace(/\/+$/, "");
+  const baseUrl = (config.baseUrl || "https://swaprail.txguard.app").replace(/\/+$/, "");
   const fetchFn = config.fetchFn || globalThis.fetch.bind(globalThis);
 
   const headers = (): Record<string, string> => {

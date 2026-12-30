@@ -8,10 +8,10 @@ description: Quote and build TxGuard-verified non-custodial EVM token swaps acro
 Use SwapRail to quote and build ready-to-sign, non-custodial EVM token swaps with live TxGuard pre-sign safety.
 
 ## Endpoints
-- Free quote: `GET/POST https://swaprail.aiutino-sfida.workers.dev/v1/quote`
-- Paid pro quote ($0.002 USDC or 2 credits): `POST https://swaprail.aiutino-sfida.workers.dev/v1/pro-quote`
-- Paid safe build ($0.005 USDC or 5 credits): `POST https://swaprail.aiutino-sfida.workers.dev/v1/safe-build` (omits `unsignedTx` if TxGuard returns `BLOCK`)
-- Prepaid Credit Pass ($1.00 USDC = 600 credits, 90-day TTL): `POST https://swaprail.aiutino-sfida.workers.dev/v1/credit-pass`
+- Free quote: `GET/POST https://swaprail.txguard.app/v1/quote`
+- Paid pro quote ($0.002 USDC or 2 credits): `POST https://swaprail.txguard.app/v1/pro-quote`
+- Paid safe build ($0.005 USDC or 5 credits): `POST https://swaprail.txguard.app/v1/safe-build` (omits `unsignedTx` if TxGuard returns `BLOCK`)
+- Prepaid Credit Pass ($1.00 USDC = 600 credits, 90-day TTL): `POST https://swaprail.txguard.app/v1/credit-pass`
 
 ## Quick Run
 ```bash

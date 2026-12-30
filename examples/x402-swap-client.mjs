@@ -6,7 +6,7 @@
  *   node examples/x402-swap-client.mjs --dry-run          # Verify live 402 challenges (0 USDC spent)
  *   EVM_PRIVATE_KEY=0x... node examples/x402-swap-client.mjs  # Execute live paid x402 calls
  */
-const BASE_URL = process.env.SWAPRAIL_URL || "https://swaprail.aiutino-sfida.workers.dev";
+const BASE_URL = process.env.SWAPRAIL_URL || "https://swaprail.txguard.app";
 const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 const DRY_RUN = process.argv.includes("--dry-run");
 

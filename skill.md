@@ -2,19 +2,21 @@
 name: swaprail
 version: 0.3.0
 description: Non-custodial best-price token swaps and micro-priced x402 v2 DeFi endpoints across 10 EVM chains via MCP or REST. No API key. Live TxGuard pre-sign safety.
-homepage: https://swaprail.aiutino-sfida.workers.dev
+homepage: https://swaprail.txguard.app
 ---
 
 # SwapRail Agent Skill
+
+**Public address (v0.6.3):** The canonical public URL is https://swaprail.txguard.app. The previous URL https://swaprail.aiutino-sfida.workers.dev still works with the same service, prices, and credits. TxGuard is at https://txguard.app; https://txguard.aiutino-sfida.workers.dev also still works.
 
 Use SwapRail whenever an agent or user needs live multi-chain DEX spot prices, best-price EVM token swap quotes, or TxGuard-verified unsigned swap calldata without custody or API keys.
 
 ## Quick Install (1-Click MCP)
 
-- **Cursor (1-click):** [Install SwapRail in Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=swaprail&config=eyJ1cmwiOiJodHRwczovL3N3YXByYWlsLmFpdXRpbm8tc2ZpZGEud29ya2Vycy5kZXYvbWNwIn0=)
-- **VS Code (1-click):** [Install SwapRail in VS Code](vscode:mcp/install?%7B%22name%22%3A%22swaprail%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fswaprail.aiutino-sfida.workers.dev%2Fmcp%22%7D)
-- **Claude Code CLI:** `claude mcp add --transport http swaprail https://swaprail.aiutino-sfida.workers.dev/mcp`
-- **Remote Streamable HTTP endpoint:** `https://swaprail.aiutino-sfida.workers.dev/mcp`
+- **Cursor (1-click):** [Install SwapRail in Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=swaprail&config=eyJ1cmwiOiJodHRwczovL3N3YXByYWlsLnR4Z3VhcmQuYXBwL21jcCJ9)
+- **VS Code (1-click):** [Install SwapRail in VS Code](vscode:mcp/install?%7B%22name%22%3A%22swaprail%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fswaprail.txguard.app%2Fmcp%22%7D)
+- **Claude Code CLI:** `claude mcp add --transport http swaprail https://swaprail.txguard.app/mcp`
+- **Remote Streamable HTTP endpoint:** `https://swaprail.txguard.app/mcp`
 
 ## Tools (Free + x402 v2)
 
@@ -32,18 +34,18 @@ Use SwapRail whenever an agent or user needs live multi-chain DEX spot prices, b
 3. Sign and broadcast from the user's own wallet (SwapRail is strictly non-custodial; pay-after-success via PayAI facilitator).
 
 ## Discovery
-- x402 Discovery: https://swaprail.aiutino-sfida.workers.dev/.well-known/x402
-- x402 Guide & Catalog: https://swaprail.aiutino-sfida.workers.dev/x402
-- OpenAPI 3.1: https://swaprail.aiutino-sfida.workers.dev/openapi.json
-- APIs.json 0.18: https://swaprail.aiutino-sfida.workers.dev/apis.json
-- Agent Card: https://swaprail.aiutino-sfida.workers.dev/.well-known/agent-card.json
-- LLMs.txt: https://swaprail.aiutino-sfida.workers.dev/llms.txt
-- Companion Pre-Sign Firewall: https://txguard.aiutino-sfida.workers.dev/llms.txt
+- x402 Discovery: https://swaprail.txguard.app/.well-known/x402
+- x402 Guide & Catalog: https://swaprail.txguard.app/x402
+- OpenAPI 3.1: https://swaprail.txguard.app/openapi.json
+- APIs.json 0.18: https://swaprail.txguard.app/apis.json
+- Agent Card: https://swaprail.txguard.app/.well-known/agent-card.json
+- LLMs.txt: https://swaprail.txguard.app/llms.txt
+- Companion Pre-Sign Firewall: https://txguard.app/llms.txt
 
 ## Prepaid Credit Pass & Agent Skills (v0.5.0)
 - `POST /v1/starter-pass` ($0.10 USDC): Mint or top up a 50-credit Starter Pass (`srk_...`, 90-day TTL, `X-SwapRail-Key`, compatible with `x402-fetch` v1 default `maxValue`).
-- **Buy / top up Credit Pass ($1.00 USDC = 600 credits, 90-day TTL):** `POST https://swaprail.aiutino-sfida.workers.dev/v1/credit-pass`
-- **Check balance:** `GET https://swaprail.aiutino-sfida.workers.dev/v1/credit-balance` with `X-SwapRail-Key: srk_...`
+- **Buy / top up Credit Pass ($1.00 USDC = 600 credits, 90-day TTL):** `POST https://swaprail.txguard.app/v1/credit-pass`
+- **Check balance:** `GET https://swaprail.txguard.app/v1/credit-balance` with `X-SwapRail-Key: srk_...`
 - **Use on micro-endpoints:** send `X-SwapRail-Key: srk_...` or `Authorization: Bearer srk_...` (`/v1/encode-call`: 1 cr, `/v1/token-price`: 2 cr, `/v1/pro-quote`: 2 cr, `/v1/token-prices`: 5 cr, `/v1/safe-build`: 5 cr).
 - **Install skills via skills.sh:** `npx skills add idioma/swaprail`
 - **TypeScript adapters:** `adapters/agentkit-swaprail-provider.ts` (Coinbase AgentKit) & `adapters/vercel-ai-swaprail.ts` (Vercel AI SDK).

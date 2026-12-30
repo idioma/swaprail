@@ -30,3 +30,8 @@ CLIENT_ID = "swaprail"
 binding = "SWAPRAIL_DB"
 database_name = "swaprail-counters"
 database_id = "ef9542a6-2721-4276-9cdc-aa467c1716ce"
+
+[[routes]]
+pattern = "swaprail.txguard.app"
+zone_name = "txguard.app"
+custom_domain = true

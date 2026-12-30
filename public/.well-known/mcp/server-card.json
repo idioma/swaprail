@@ -2,7 +2,7 @@
   "serverInfo": {
     "name": "swaprail",
     "title": "SwapRail",
-    "version": "0.6.2"
+    "version": "0.6.3"
   },
   "transport": {
     "type": "streamable-http",
@@ -11,7 +11,7 @@
   "remotes": [
     {
       "type": "streamable-http",
-      "url": "https://swaprail.aiutino-sfida.workers.dev/mcp"
+      "url": "https://swaprail.txguard.app/mcp"
     }
   ],
   "tools": [
@@ -34,19 +34,19 @@
       "network": "eip155:8453",
       "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
       "payTo": "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60",
-      "discovery": "https://swaprail.aiutino-sfida.workers.dev/.well-known/x402",
-      "creditPass": "https://swaprail.aiutino-sfida.workers.dev/v1/credit-pass",
+      "discovery": "https://swaprail.txguard.app/.well-known/x402",
+      "creditPass": "https://swaprail.txguard.app/v1/credit-pass",
       "creditPassDetails": {
-        "endpoint": "https://swaprail.aiutino-sfida.workers.dev/v1/credit-pass",
+        "endpoint": "https://swaprail.txguard.app/v1/credit-pass",
         "price": "1.00 USDC = 600 credits",
         "ttlDays": 90,
         "header": "X-SwapRail-Key",
-        "balance": "https://swaprail.aiutino-sfida.workers.dev/v1/credit-balance"
+        "balance": "https://swaprail.txguard.app/v1/credit-balance"
       }
     }
   },
-  "documentationUrl": "https://swaprail.aiutino-sfida.workers.dev/docs",
-  "openapiUrl": "https://swaprail.aiutino-sfida.workers.dev/openapi.json",
+  "documentationUrl": "https://swaprail.txguard.app/docs",
+  "openapiUrl": "https://swaprail.txguard.app/openapi.json",
   "paidEndpoints": [
     {
       "path": "/v1/encode-call",
@@ -123,10 +123,10 @@
     }
   },
   "companion": {
-    "txguard": "https://txguard.aiutino-sfida.workers.dev",
+    "txguard": "https://txguard.app",
     "description": "TxGuard pre-sign transaction safety firewall"
   },
-  "a2a": "https://swaprail.aiutino-sfida.workers.dev/a2a",
-  "stats": "https://swaprail.aiutino-sfida.workers.dev/stats",
+  "a2a": "https://swaprail.txguard.app/a2a",
+  "stats": "https://swaprail.txguard.app/stats",
   "starterKits": "https://github.com/idioma/swaprail/tree/main/examples/starters"
 }

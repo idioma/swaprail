@@ -7,7 +7,7 @@ import { buildDocsHtml } from "./docs.js";
 import { recordPaymentFailure, paymentFailureStats, payerOf } from "./payment-failures.js";
 import { callFacilitator as routeFacilitator, activeFacilitators, facilitatorInfo, facilitatorName, withBazaarEcho, decodePayment, paymentVersion, normalizePayment } from "./cdp-facilitator.js";
 import { discoveryDescription, discoveryInputExample, fullDiscovery, pickDiscovery, withCanonicalDiscovery, enrichCompactDiscovery } from "./discovery-metadata.js";
-export const VERSION = "0.6.2";
+export const VERSION = "0.6.3";
 // Same text as the live 402 `resource.description` of each paid endpoint, so a bazaar listing registered with it is attested.
 const UV_DESCR = {
   "/v1/encode-call": "Deterministic <50ms EVM ABI calldata encoder for DeFi ops (ERC-20 approve/revoke/transfer, WETH wrap/unwrap, Permit2, ERC-721, custom).",
@@ -27,7 +27,7 @@ const UV_TAGS = {
   "/v1/credit-pass": ["defi", "credits", "prepaid", "api-key", "x402"],
   "/v1/starter-pass": ["defi", "credits", "prepaid", "api-key", "x402"],
 };
-export const TXGUARD_BASE = "https://txguard.aiutino-sfida.workers.dev";
+export const TXGUARD_BASE = "https://txguard.app";
 export const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 export const FACILITATOR = "https://facilitator.payai.network";
 export const DEFAULT_PAY_TO = "0xf6C8EdA067CAd4784F1DfB0bf17498795D6C3D60";
@@ -338,7 +338,7 @@ function slippageGuidance(impactPct) {
   return { recommendedSlippageBps: 300, liquidityStatus: "THIN", note: "High price impact (>=3%). Thin liquidity; split order size or review carefully." };
 }
 
-export async function quote(env, p) {
+export async function quote(env, p, origin = "https://swaprail.txguard.app") {
   const q = norm(p);
   const d = await route(env, q);
   const s = d.routeSummary;
@@ -365,8 +365,8 @@ export async function quote(env, p) {
       tip: "Pass precheck: true to automatically run a free TxGuard token safety check on tokenOut."
     },
     upgrade: {
-      proQuote: { url: "https://swaprail.aiutino-sfida.workers.dev/v1/pro-quote", method: "POST", network: "eip155:8453", paymentHeader: "PAYMENT-SIGNATURE", creditHeader: "X-SwapRail-Key", amountAtomic: "2000", credits: 2, body: { chain: q.chain, tokenIn: p.tokenIn, tokenOut: p.tokenOut, amountIn: String(p.amountIn) }, endpoint: "POST /v1/pro-quote", price: "$0.002 USDC (x402 Base)", includes: "Best-route quote + automatic live TxGuard safety verdict + gas USD & slippage guidance" },
-      tokenPrice: { url: "https://swaprail.aiutino-sfida.workers.dev/v1/token-price", method: "POST", network: "eip155:8453", paymentHeader: "PAYMENT-SIGNATURE", creditHeader: "X-SwapRail-Key", amountAtomic: "2000", credits: 2, body: { chain: q.chain, token: p.tokenOut }, endpoint: "POST /v1/token-price", price: "$0.002 USDC (x402 Base)", includes: "Multi-chain DEX spot price + DeFiLlama USD value + liquidity/impact check" }
+      proQuote: { url: origin + "/v1/pro-quote", method: "POST", network: "eip155:8453", paymentHeader: "PAYMENT-SIGNATURE", creditHeader: "X-SwapRail-Key", amountAtomic: "2000", credits: 2, body: { chain: q.chain, tokenIn: p.tokenIn, tokenOut: p.tokenOut, amountIn: String(p.amountIn) }, endpoint: "POST /v1/pro-quote", price: "$0.002 USDC (x402 Base)", includes: "Best-route quote + automatic live TxGuard safety verdict + gas USD & slippage guidance" },
+      tokenPrice: { url: origin + "/v1/token-price", method: "POST", network: "eip155:8453", paymentHeader: "PAYMENT-SIGNATURE", creditHeader: "X-SwapRail-Key", amountAtomic: "2000", credits: 2, body: { chain: q.chain, token: p.tokenOut }, endpoint: "POST /v1/token-price", price: "$0.002 USDC (x402 Base)", includes: "Multi-chain DEX spot price + DeFiLlama USD value + liquidity/impact check" }
     }
   };
   if (wantPrecheck(p.precheck)) {
@@ -381,7 +381,7 @@ export async function quote(env, p) {
   return out;
 }
 
-export async function build(env, p) {
+export async function build(env, p, origin = "https://swaprail.txguard.app") {
   const q = norm(p);
   if (!isAddr(p.sender)) throw new BadInput("sender (the wallet that will sign) is required");
   const recipient = isAddr(p.recipient) ? p.recipient : p.sender;
@@ -425,7 +425,7 @@ export async function build(env, p) {
       tip: "Pass precheck: true to automatically run a free TxGuard pre-sign tx verdict."
     },
     upgrade: {
-      safeBuild: { url: "https://swaprail.aiutino-sfida.workers.dev/v1/safe-build", method: "POST", network: "eip155:8453", paymentHeader: "PAYMENT-SIGNATURE", creditHeader: "X-SwapRail-Key", amountAtomic: "5000", credits: 5, body: { chain: q.chain, tokenIn: p.tokenIn, tokenOut: p.tokenOut, amountIn: String(p.amountIn), sender: p.sender, ...(p.recipient !== undefined ? { recipient } : {}), slippageBps: slip }, endpoint: "POST /v1/safe-build", price: "$0.005 USDC (x402 Base)", includes: "Unsigned swap calldata + live TxGuard pre-sign simulation & honeypot verdict; automatically omits unsignedTx on BLOCK" }
+      safeBuild: { url: origin + "/v1/safe-build", method: "POST", network: "eip155:8453", paymentHeader: "PAYMENT-SIGNATURE", creditHeader: "X-SwapRail-Key", amountAtomic: "5000", credits: 5, body: { chain: q.chain, tokenIn: p.tokenIn, tokenOut: p.tokenOut, amountIn: String(p.amountIn), sender: p.sender, ...(p.recipient !== undefined ? { recipient } : {}), slippageBps: slip }, endpoint: "POST /v1/safe-build", price: "$0.005 USDC (x402 Base)", includes: "Unsigned swap calldata + live TxGuard pre-sign simulation & honeypot verdict; automatically omits unsignedTx on BLOCK" }
     }
   };
   if (wantPrecheck(p.precheck)) {
@@ -1625,7 +1625,7 @@ export function buildOpenApi(origin) {
       title: "SwapRail API",
       version: VERSION,
       description: "Non-custodial best-price token swaps and x402 v2 DeFi intelligence across 10 EVM chains for AI agents and people. Powered by KyberSwap aggregator + live TxGuard pre-sign safety.",
-      contact: { name: "SwapRail", email: "9yzaksc2@mail.grokbot.com", url: "https://swaprail.aiutino-sfida.workers.dev" },
+      contact: { name: "SwapRail", email: "9yzaksc2@mail.grokbot.com", url: "https://swaprail.txguard.app" },
       license: { name: "MIT", url: "https://github.com/idioma/swaprail/blob/main/LICENSE" }
     },
     servers: [{ url: origin, description: "Production Cloudflare Worker" }],
@@ -1977,8 +1977,8 @@ async function mcp(env, req, origin) {
         return ok({ content: [{ type: "text", text: JSON.stringify(data, null, 2) }], structuredContent: data, isError: r.status !== 200 });
       }
       let res;
-      if (name === "swap_quote") res = await quote(env, args);
-      else if (name === "swap_build") res = await build(env, args);
+      if (name === "swap_quote") res = await quote(env, args, origin);
+      else if (name === "swap_build") res = await build(env, args, origin);
       else if (name === "swap_chains") res = listChains(env);
       else return J({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "unknown tool: " + name } });
       if (name === "swap_quote" || name === "swap_build") await recordFreeCheck(env, req, name === "swap_quote" ? "quote" : "build");
@@ -2037,12 +2037,12 @@ export default {
         return J(buildMcpDiscovery(origin));
       }
       if (url.pathname === "/v1/quote") {
-        const out = await quote(env, await readBodyOrQuery(req, url));
+        const out = await quote(env, await readBodyOrQuery(req, url), origin);
         await recordFreeCheck(env, req, "quote");
         return J(out);
       }
       if (url.pathname === "/v1/build") {
-        const out = await build(env, await readBodyOrQuery(req, url));
+        const out = await build(env, await readBodyOrQuery(req, url), origin);
         await recordFreeCheck(env, req, "build");
         return J(out);
       }

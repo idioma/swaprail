@@ -3,12 +3,12 @@
   "name": "dev.workers.aiutino-sfida.swaprail/swaprail",
   "title": "SwapRail",
   "description": "Non-custodial EVM swaps & x402 v2 DeFi API on 10 chains with live TxGuard safety. No API key.",
-  "version": "0.6.2",
-  "websiteUrl": "https://swaprail.aiutino-sfida.workers.dev",
+  "version": "0.6.3",
+  "websiteUrl": "https://swaprail.txguard.app",
   "remotes": [
     {
       "type": "streamable-http",
-      "url": "https://swaprail.aiutino-sfida.workers.dev/mcp"
+      "url": "https://swaprail.txguard.app/mcp"
     }
   ],
   "repository": {

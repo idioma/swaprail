@@ -429,8 +429,8 @@ export async function handleA2a(req, env, origin, deps) {
   try {
     let result;
     if (skill === "swap_chains") result = listChains(env);
-    else if (skill === "swap_quote") result = await quote(env, args);
-    else if (skill === "swap_build") result = await build(env, args);
+    else if (skill === "swap_quote") result = await quote(env, args, origin);
+    else if (skill === "swap_build") result = await build(env, args, origin);
     if (skill === "swap_quote" || skill === "swap_build") await recordFreeCheck(env, req, skill === "swap_quote" ? "quote" : "build");
     const ts = new Date().toISOString();
     const task = {

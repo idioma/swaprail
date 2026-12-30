@@ -2,7 +2,7 @@
 // SwapRail local MCP server over stdio (newline-delimited JSON-RPC).
 // Same implementation as the hosted Cloudflare Worker (src/index.js): it reuses the worker's /mcp handler,
 // so tools, routing (KyberSwap aggregator) and the 0.15% service fee are identical.
-// Hosted remote endpoint: https://swaprail.aiutino-sfida.workers.dev/mcp
+// Hosted remote endpoint: https://swaprail.txguard.app/mcp
 import worker from "./src/index.js";
 
 const env = {
