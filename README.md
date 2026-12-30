@@ -10,6 +10,7 @@ Non-custodial best-price token swaps and micro-priced **x402 v2** DeFi endpoints
 - **Agent docs & skill:** https://swaprail.aiutino-sfida.workers.dev/llms.txt · https://swaprail.aiutino-sfida.workers.dev/skill.md
 - **Official MCP Registry:** `dev.workers.aiutino-sfida.swaprail/swaprail`
 - **Companion Pre-Sign Firewall:** [TxGuard](https://txguard.aiutino-sfida.workers.dev) (live Cloudflare Service Binding)
+- **Pre-sign guide:** [Pre-sign checks for AI agent wallets with TxGuard and SwapRail](https://github.com/idioma/txguard/blob/main/docs/pre-sign-checks.md)
 
 ## 1-Click MCP Install
 
@@ -69,7 +70,7 @@ SwapRail is strictly non-custodial. A **0.15%** (`15 bps`) service fee on the sw
 
 ## Prepaid x402 Credit Pass (Zero Per-Call Signing)
 
-Buy **600 credits for $1.00 USDC on Base** (90-day TTL) via `POST /v1/credit-pass ($1.00 = 600 credits; legacy `x402-fetch` v1: pass `BigInt(1_000_000)` as 3rd arg `maxValue`) or `/v1/starter-pass` ($0.10 = 50 credits, works with default `x402-fetch` v1)`. After x402 settlement, you receive a `srk_...` bearer key usable across all 5 micro-endpoints via `X-SwapRail-Key: srk_...` or `Authorization: Bearer srk_...`:
+Buy **600 credits for $1.00 USDC on Base** (90-day TTL) via `POST /v1/credit-pass` ($1.00 = 600 credits; legacy `x402-fetch` v1: pass `BigInt(1_000_000)` as 3rd arg `maxValue`) or `/v1/starter-pass` ($0.10 = 50 credits, works with default `x402-fetch` v1). After x402 settlement, you receive a `srk_...` bearer key usable across all 5 micro-endpoints via `X-SwapRail-Key: srk_...` or `Authorization: Bearer srk_...`:
 
 | Endpoint | Per-Call x402 | Credit Pass Cost |
 | --- | --- | --- |

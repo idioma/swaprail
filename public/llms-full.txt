@@ -7,7 +7,7 @@
   - GET/POST /v1/quote?chain=base&tokenIn=<addr|native>&tokenOut=<addr>&amountIn=<base units>&precheck=true
   - POST /v1/build {chain, tokenIn, tokenOut, amountIn, sender, recipient?, slippageBps?, precheck?} -> {tx:{to,data,value}, approval, amountOut, preflight, precheck?}
   - GET /v1/chains | GET /v1/info | GET /v1/pricing | GET /health
-- Paid x402 v2 REST (Base USDC eip155:8453, PayAI facilitator, pay-after-success):
+- Paid x402 v2 REST (Base USDC eip155:8453, Coinbase Developer Platform (CDP) facilitator as primary, PayAI as fallback, pay-after-success):
   - POST /v1/encode-call ($0.001 USDC): {chain?, op, token?, spender?, amount?, signature?, args?} -> deterministic <50ms EVM ABI calldata + safety hint
   - POST /v1/token-prices ($0.005 USDC): {chain?, tokens:[1..20], includeDex?} -> batch live USD + DEX spot prices & 24h change across 10 chains
   - POST /v1/token-price ($0.002 USDC): {chain?, token, amount?, quoteToken?} -> DEX spot price + DeFiLlama USD + liquidity/price-impact check
