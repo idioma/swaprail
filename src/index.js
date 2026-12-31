@@ -1,3 +1,4 @@
+import { crawlerDocument } from "./crawler.js";
 import { ENCODE_CALLS_SCHEMA, ENCODE_BATCH_EXAMPLE_NOTE } from "./encode-schema.js";
 import { domainVerification } from "./domain-verification.js";
 // SwapRail: best-price token swaps & x402 DeFi endpoints for AI agents and people, via KyberSwap aggregator.
@@ -2132,6 +2133,7 @@ export default {
     const origin = url.origin;
     const verification = domainVerification(req); if (verification) return verification;
     if (req.method === "OPTIONS") return J({});
+    const crawler = crawlerDocument(req, CORS_HEADERS); if (crawler) return crawler;
     try {
       if (url.pathname === "/mcp" && req.method === "POST") return await mcp(env, req, origin);
       if ((url.pathname === "/mcp" || url.pathname === "/mcp/") && (req.method === "GET" || req.method === "HEAD")) {
