@@ -1,3 +1,4 @@
+import { domainVerification } from "./domain-verification.js";
 // SwapRail: best-price token swaps & x402 DeFi endpoints for AI agents and people, via KyberSwap aggregator.
 // Non-custodial: returns calldata, the user signs. Fee: FEE_BPS of output, paid on-chain to FEE_RECEIVER inside the swap tx.
 import { encodeCall, validateEncodeCallInput, ENCODE_OPS } from "./abi.js";
@@ -2033,6 +2034,7 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     const origin = url.origin;
+    const verification = domainVerification(req); if (verification) return verification;
     if (req.method === "OPTIONS") return J({});
     try {
       if (url.pathname === "/mcp" && req.method === "POST") return await mcp(env, req, origin);
