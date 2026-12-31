@@ -619,7 +619,7 @@ export async function tokenPrices(env, p) {
       symbol: c?.symbol || (it.token.toLowerCase() === NATIVE.toLowerCase() ? CHAIN_META[it.chain].nativeSymbol : null),
       decimals: c?.decimals ?? (it.token.toLowerCase() === NATIVE.toLowerCase() ? 18 : null),
       priceUsd,
-      change24hPct: Number.isFinite(Number(pctRaw)) ? roundNum(Number(pctRaw), 4) : null,
+      change24hPct: ((typeof pctRaw === "number") || (typeof pctRaw === "string" && pctRaw.trim() !== "")) && Number.isFinite(Number(pctRaw)) ? roundNum(Number(pctRaw), 4) : null,
       dexSpotUsd: dex?.dexSpotUsd ?? null,
       liquidityStatus: dex?.liquidityStatus ?? "UNKNOWN",
       priceImpactPct: dex?.priceImpactPct ?? null,
@@ -632,6 +632,7 @@ export async function tokenPrices(env, p) {
     kind: "token-prices",
     count: results.length,
     pricedCount: results.filter((r) => r.priceUsd !== null).length,
+    missingPrices: results.filter((r) => r.priceUsd === null).map(({ chain, token }) => ({ chain, token })),
     latencyMs: Date.now() - started,
     results,
     timestamp: new Date().toISOString()
@@ -685,10 +686,15 @@ export async function proQuote(env, p) {
       reasons: guard?.result?.reasons || [],
       ...(guard.ok ? {} : { error: guard.error || ("HTTP " + guard.status) })
     },
-    nextStep: {
+    nextStep: verdict === "BLOCK" ? {
+      endpoint: null,
+      note: "TxGuard returned BLOCK for this token. Do not build or sign this swap."
+    } : {
       endpoint: "POST /v1/safe-build",
       price: "$0.005 USDC (x402 Base)",
-      note: "Build unsigned swap calldata with live pre-sign tx simulation & automatic BLOCK protection."
+      note: "Build unsigned swap calldata with live pre-sign tx simulation & automatic BLOCK protection.",
+      body: { chain: q.chain, tokenIn: q.tokenIn, tokenOut: q.tokenOut, amountIn: String(q.amountIn) },
+      requiredAdditionalField: "sender"
     },
     timestamp: new Date().toISOString()
   };
@@ -729,7 +735,10 @@ export async function safeBuild(env, p) {
   let safetyVerdict = "UNKNOWN";
   if (vTx === "BLOCK" || vTok === "BLOCK") safetyVerdict = "BLOCK";
   else if (vTx === "WARN" || vTok === "WARN") safetyVerdict = "WARN";
-  else if (vTx === "ALLOW" || vTok === "ALLOW") safetyVerdict = "ALLOW";
+  else if (vTx === "ALLOW" && vTok === "ALLOW") safetyVerdict = "ALLOW";
+  const incompleteChecks = [];
+  if (!["ALLOW", "WARN", "BLOCK"].includes(vTx)) incompleteChecks.push("txSimulation");
+  if (!["ALLOW", "WARN", "BLOCK"].includes(vTok)) incompleteChecks.push("tokenCheck");
 
   const isBlocked = safetyVerdict === "BLOCK";
   const impactPct = calcImpact(d.routeSummary?.amountInUsd, j.data.amountOutUsd);
@@ -739,7 +748,8 @@ export async function safeBuild(env, p) {
     chain: q.chain,
     chainId: CHAINS[q.chain],
     safetyVerdict,
-    safeToSign: !isBlocked && safetyVerdict !== "UNKNOWN",
+    safeToSign: !isBlocked && safetyVerdict !== "UNKNOWN" && incompleteChecks.length === 0,
+    ...(incompleteChecks.length ? { incompleteChecks } : {}),
     txOmitted: isBlocked,
     ...(isBlocked ? { omittedReason: "TxGuard returned BLOCK verdict; unsignedTx omitted for wallet safety." } : {
       unsignedTx: tx,
@@ -776,7 +786,11 @@ export async function safeBuild(env, p) {
     },
     note: isBlocked
       ? "BLOCKED by TxGuard pre-sign safety check. Do NOT sign this swap."
-      : "Unsigned transaction verified by TxGuard. SwapRail never holds funds. Sign and send from 'sender'. Quote valid for ~1 minute.",
+      : incompleteChecks.length
+        ? "TxGuard safety checks are incomplete. Do not sign until the transaction has been checked again. SwapRail never holds funds."
+        : safetyVerdict === "WARN"
+          ? "TxGuard returned a warning. Review the txguard details before signing. SwapRail never holds funds. Sign and send from 'sender'. Quote valid for ~1 minute."
+          : "Unsigned transaction verified by TxGuard. SwapRail never holds funds. Sign and send from 'sender'. Quote valid for ~1 minute.",
     timestamp: new Date().toISOString()
   };
   return out;
@@ -1367,6 +1381,20 @@ function payStr(v) {
   return String(v);
 }
 
+function attachRepeatUsage(origin, R, res, body) {
+  if (!res || typeof res !== "object" || R.key === "creditPass" || R.key === "starterPass") return res;
+  const prices = { method: "POST", url: origin + "/v1/token-prices", priceUsd: "0.005", credits: 5, body: { chain: "chain name", tokens: "up to 20 token addresses or 'native'" }, description: "Prices and liquidity for up to 20 tokens in one payment." };
+  const encoding = { method: "POST", url: origin + "/v1/encode-call", priceUsd: "0.003", credits: 3, body: { calls: "2–10 encoding requests" }, description: "Encode 2–10 unsigned calls in one payment." };
+  res.repeatUsage = {
+    description: "Optional: for repeated calls, prepay credits and avoid a separate x402 payment for each call.",
+    starterPass: { method: "POST", url: origin + "/v1/starter-pass", priceUsd: "0.10", credits: STARTER_PASS_CREDITS, ttlDays: 90 },
+    creditPass: { method: "POST", url: origin + "/v1/credit-pass", priceUsd: "1.00", credits: CREDIT_PASS_CREDITS, ttlDays: 90 },
+    creditHeader: "X-SwapRail-Key",
+    batch: R.key === "encodeCall" ? [encoding, prices] : [prices, encoding]
+  };
+  return res;
+}
+
 export async function handlePaid(env, origin, body, sig2, sig1, R, creditKey = null, req = null) {
   if (R.key === "encodeCall") {
     if (body && typeof body === "object" && Object.prototype.hasOwnProperty.call(body, "calls") && (sig2 || sig1 || creditKey)) {
@@ -1432,6 +1460,7 @@ async function handlePaidRequest(env, origin, body, sig2, sig1, R, creditKey = n
           return J({ error: "Credit Pass debit could not be persisted; please retry or pay via x402", charged: false, creditsDeducted: 0 }, 503, { "Retry-After": "5" });
         }
         await recordPaidCall(env, R, "credit-pass");
+        attachRepeatUsage(origin, R, res, body);
         res.billing = {
           paid: true,
           method: "credit-pass",
@@ -1505,6 +1534,7 @@ async function handlePaidRequest(env, origin, body, sig2, sig1, R, creditKey = n
   }
   if (isOwnTestPayer(sresp.payer)) { await bumpStats(env, { ownTestPayments: 1 }, (c) => { c.ownTestPayments = (Number(c.ownTestPayments) || 0) + 1; }); res.ownTest = true; }
   else await recordPaidCall(env, R, "x402");
+  attachRepeatUsage(origin, R, res, body);
   res.billing = { paid: true, method: "x402", priceUsd: R.priceUsd, settlement: sresp };
   const enc = b64(sresp);
   return J(res, 200, { "PAYMENT-RESPONSE": enc, "X-PAYMENT-RESPONSE": enc });
