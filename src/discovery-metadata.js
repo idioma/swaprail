@@ -2,8 +2,8 @@
 const SERVICE = "SwapRail";
 export const DISCOVERY = {
   "/v1/encode-call": {
-    "description": "SwapRail encodes unsigned EVM smart contract transaction calldata for AI agents across 10 chains. Supports ERC-20 token approvals, revoking allowances, token transfers, WETH wrapping and unwrapping, Permit2, ERC-721 NFT approvals and custom ABI functions. Returns the target address, encoded data and transaction value. Price: 0.001 USDC.",
-    "short": "SwapRail ($0.001 USDC): EVM ABI calldata encoder for ERC-20 approvals, revokes, transfers, WETH, Permit2 and NFTs.",
+    "description": "SwapRail encodes unsigned EVM smart contract transaction calldata for AI agents across 10 chains. Supports ERC-20 token approvals, revoking allowances, token transfers, WETH wrapping and unwrapping, Permit2, ERC-721 NFT approvals and custom ABI functions. Returns the target address, encoded data and a ready-to-check unsigned transaction. Price: 0.001 USDC, or 0.003 USDC for up to 10 calls in one batch.",
+    "short": "SwapRail ($0.001 USDC): EVM ABI calldata encoder for ERC-20 approvals, revokes, transfers, WETH, Permit2 and NFTs. Batch up to 10 calls for $0.003.",
     "fields": {
       "chain": {
         "type": "string",
@@ -59,6 +59,13 @@ export const DISCOVERY = {
       "value": {
         "type": "string",
         "description": "Native coin value in wei for a custom call."
+      },
+      "calls": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 10,
+        "description": "Batch alternative to op: 1-10 calls. 2-10 calls cost 0.003 USDC total.",
+        "items": { "type": "object" }
       }
     },
     "addOutput": {

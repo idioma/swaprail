@@ -1,14 +1,16 @@
+import { ENCODE_CALLS_SCHEMA, ENCODE_BATCH_EXAMPLE_NOTE } from "./encode-schema.js";
 import { domainVerification } from "./domain-verification.js";
 // SwapRail: best-price token swaps & x402 DeFi endpoints for AI agents and people, via KyberSwap aggregator.
 // Non-custodial: returns calldata, the user signs. Fee: FEE_BPS of output, paid on-chain to FEE_RECEIVER inside the swap tx.
 import { encodeCall, validateEncodeCallInput, ENCODE_OPS } from "./abi.js";
+import { validateEncoding, encodeRequest, encodingPrice, validateEncodingPreview } from "./encode-bundle.js";
 import { handleA2a, buildAgentCard, buildA2aDiscovery } from "./a2a.js";
 import { buildDocsHtml } from "./docs.js";
 
 import { recordPaymentFailure, paymentFailureStats, payerOf } from "./payment-failures.js";
 import { callFacilitator as routeFacilitator, activeFacilitators, facilitatorInfo, facilitatorName, withBazaarEcho, decodePayment, paymentVersion, normalizePayment } from "./cdp-facilitator.js";
 import { discoveryDescription, discoveryInputExample, fullDiscovery, pickDiscovery, withCanonicalDiscovery, enrichCompactDiscovery } from "./discovery-metadata.js";
-export const VERSION = "0.6.4";
+export const VERSION = "0.6.5";
 // Same text as the live 402 `resource.description` of each paid endpoint, so a bazaar listing registered with it is attested.
 const UV_DESCR = {
   "/v1/encode-call": "Deterministic <50ms EVM ABI calldata encoder for DeFi ops (ERC-20 approve/revoke/transfer, WETH wrap/unwrap, Permit2, ERC-721, custom).",
@@ -373,6 +375,13 @@ export async function quote(env, p, origin = "https://swaprail.txguard.app") {
       tokenPrice: { url: origin + "/v1/token-price", method: "POST", network: "eip155:8453", paymentHeader: "PAYMENT-SIGNATURE", creditHeader: "X-SwapRail-Key", amountAtomic: "2000", credits: 2, body: { chain: q.chain, token: p.tokenOut }, endpoint: "POST /v1/token-price", price: "$0.002 USDC (x402 Base)", includes: "Multi-chain DEX spot price + DeFiLlama USD value + liquidity/impact check" }
     }
   };
+  if (q.tokenIn.toLowerCase() !== NATIVE.toLowerCase()) {
+    const spender = d.approvalAddress || d.routerAddress;
+    if (isAddr(spender)) {
+      const approval = { chain: q.chain, op: "erc20_approve", token: q.tokenIn, spender, amount: String(q.amountIn) };
+      out.upgrade.encodeApproval = { url: origin + "/v1/encode-call", validationUrl: origin + "/v1/encode-validate", method: "POST", network: "eip155:8453", paymentHeader: "PAYMENT-SIGNATURE", creditHeader: "X-SwapRail-Key", amountAtomic: "1000", credits: 1, body: approval, endpoint: "POST /v1/encode-call", price: "$0.001 USDC (x402 Base)", includes: "Exact ERC-20 approval calldata; up to 10 calls in one batch for $0.003 USDC" };
+    }
+  }
   if (wantPrecheck(p.precheck)) {
     const targetToken = q.tokenOut.toLowerCase() !== NATIVE.toLowerCase() ? q.tokenOut : (q.tokenIn.toLowerCase() !== NATIVE.toLowerCase() ? q.tokenIn : null);
     if (targetToken) {
@@ -429,6 +438,10 @@ export async function build(env, p, origin = "https://swaprail.txguard.app") {
       tip: "Pass precheck: true to automatically run a free TxGuard pre-sign tx verdict."
     },
     upgrade: {
+      ...(isAddr(spender) && !native ? {
+        encodeApproval: { url: origin + "/v1/encode-call", validationUrl: origin + "/v1/encode-validate", method: "POST", network: "eip155:8453", paymentHeader: "PAYMENT-SIGNATURE", creditHeader: "X-SwapRail-Key", amountAtomic: "1000", credits: 1, body: { chain: q.chain, op: "erc20_approve", token: q.tokenIn, spender, amount: String(q.amountIn) }, endpoint: "POST /v1/encode-call", price: "$0.001 USDC (x402 Base)", includes: "Exact ERC-20 approval calldata" },
+        encodeApprovalReset: { url: origin + "/v1/encode-call", validationUrl: origin + "/v1/encode-validate", method: "POST", network: "eip155:8453", amountAtomic: "3000", credits: 3, body: { chain: q.chain, calls: [{ op: "erc20_revoke", token: q.tokenIn, spender }, { op: "erc20_approve", token: q.tokenIn, spender, amount: String(q.amountIn) }] }, price: "$0.003 USDC (x402 Base)", includes: "Reset and set an exact ERC-20 approval in one ordered batch" }
+      } : {}),
       safeBuild: { url: origin + "/v1/safe-build", method: "POST", network: "eip155:8453", paymentHeader: "PAYMENT-SIGNATURE", creditHeader: "X-SwapRail-Key", amountAtomic: "5000", credits: 5, body: { chain: q.chain, tokenIn: p.tokenIn, tokenOut: p.tokenOut, amountIn: String(p.amountIn), sender: p.sender, ...(p.recipient !== undefined ? { recipient } : {}), slippageBps: slip }, endpoint: "POST /v1/safe-build", price: "$0.005 USDC (x402 Base)", includes: "Unsigned swap calldata + live TxGuard pre-sign simulation & honeypot verdict; automatically omits unsignedTx on BLOCK" }
     }
   };
@@ -1079,7 +1092,7 @@ export const X402_RES = {
     tags: ["defi", "evm", "abi", "calldata", "encode"],
     schema: {
       type: "object",
-      required: ["op"],
+      anyOf: [{ required: ["op"] }, { required: ["calls"] }],
       properties: {
         chain: { type: "string", default: "base" },
         op: { type: "string" },
@@ -1087,13 +1100,14 @@ export const X402_RES = {
         spender: { type: "string" },
         amount: { type: "string" },
         signature: { type: "string" },
-        args: { type: "array" }
+        args: { type: "array" },
+        calls: ENCODE_CALLS_SCHEMA
       }
     },
     example: { chain: "base", op: "erc20_revoke", token: USDC_BASE, spender: "0x6131B5fae19EA4f9D964eAc0408E4408b66337b5" },
     outputExample: { kind: "encode-call", chain: "base", op: "erc20_revoke", selector: "0x095ea7b3", to: USDC_BASE, value: "0" },
-    validate: (b) => validateEncodeCallInput(b),
-    run: (b) => encodeCall(b)
+    validate: (b) => validateEncoding(b),
+    run: (b) => encodeRequest(b)
   },
   tokenPrices: {
     key: "tokenPrices",
@@ -1354,6 +1368,17 @@ function payStr(v) {
 }
 
 export async function handlePaid(env, origin, body, sig2, sig1, R, creditKey = null, req = null) {
+  if (R.key === "encodeCall") {
+    if (body && typeof body === "object" && Object.prototype.hasOwnProperty.call(body, "calls") && (sig2 || sig1 || creditKey)) {
+      try { validateEncoding(body); }
+      catch (e) { return J({ error: String(e.message || e), charged: false, note: "Invalid input; payment was NOT settled." }, 400); }
+    }
+    R = { ...R, ...encodingPrice(body) };
+  }
+  return handlePaidRequest(env, origin, body, sig2, sig1, R, creditKey, req);
+}
+
+async function handlePaidRequest(env, origin, body, sig2, sig1, R, creditKey = null, req = null) {
   let origPayload, diagV, diagRq;
   const diag = (stage, extra = {}) => recordPaymentFailure(env?.SWAPRAIL_DB, { path: R.path, req, sig2, sig1, stage, payload: origPayload, v: diagV, rq: diagRq, ownTest: isOwnTestPayer(payerOf(origPayload)), ...extra });
   // Credit Pass authentication for micro-endpoints (X-SwapRail-Key / Authorization: Bearer srk_...)
@@ -1543,9 +1568,10 @@ export function buildPricingCatalog(env, origin) {
     freeEndpoints: [
       { method: "GET/POST", path: "/v1/quote", description: "Best-price swap quote across 10 EVM chains (0.15% on-chain swap fee when executed)" },
       { method: "POST", path: "/v1/build", description: "Unsigned swap calldata + ERC-20 approval (0.15% on-chain swap fee when executed)" },
+      { method: "POST", path: "/v1/encode-validate", description: "Validate a single or batch calldata request before paying; returns validity and the exact price, not calldata" },
       { method: "GET", path: "/v1/chains", description: "List all 10 supported EVM chains" },
       { method: "GET", path: "/v1/credit-balance", description: "Check remaining credits & expiry for an X-SwapRail-Key Credit Pass" },
-      { method: "POST", path: "/mcp", description: "Streamable HTTP MCP server (10 tools)" },
+      { method: "POST", path: "/mcp", description: "Streamable HTTP MCP server (11 tools)" },
       { method: "POST", path: "/a2a", description: "A2A JSON-RPC 2.0 + x402 v0.1 endpoint (9 skills)" }
     ],
     paidEndpoints: ALL_X402.map((R) => ({
@@ -1556,6 +1582,10 @@ export function buildPricingCatalog(env, origin) {
       amountAtomic: R.price,
       priceLabel: R.priceLabel,
       ...(R.credits ? { credits: R.credits } : {}),
+      ...(R.key === "encodeCall" ? { pricingTiers: [
+        { name: "single", minCalls: 1, maxCalls: 1, priceUsd: "0.001", credits: 1 },
+        { name: "batch", minCalls: 2, maxCalls: 10, priceUsd: "0.003", credits: 3, exampleBody: { chain: "base", calls: [{ op: "erc20_revoke", token: USDC_BASE, spender: "0x6131B5fae19EA4f9D964eAc0408E4408b66337b5" }, { op: "erc20_approve", token: USDC_BASE, spender: "0x6131B5fae19EA4f9D964eAc0408E4408b66337b5", amount: "1000000" }] } }
+      ] } : {}),
       description: R.descr,
       exampleBody: R.example,
       outputExample: R.outputExample
@@ -1636,6 +1666,7 @@ export function buildOpenApi(origin) {
     paths: {
       "/health": { get: { operationId: "health", summary: "Service health check", responses: { "200": { description: "OK" } } } },
       "/v1/info": { get: { operationId: "info", summary: "Service metadata, supported chains, fee, x402, and discovery links", responses: { "200": { description: "Service info" } } } },
+      "/v1/encode-validate": { post: { operationId: "validateEncoding", summary: "Free validation of a single or batch calldata request before payment", requestBody: { required: true, content: { "application/json": { schema: X402_RES.encodeCall.schema, example: X402_RES.encodeCall.example } } }, responses: { "200": { description: "Valid input and exact price; no calldata returned" }, "400": { description: "Invalid input" } } } },
       "/v1/chains": { get: { operationId: "chains", summary: "List supported EVM chains with chain IDs and native symbols", responses: { "200": { description: "Chain list" } } } },
       "/v1/pricing": { get: { operationId: "pricing", summary: "Free & x402 paid endpoint pricing catalog", responses: { "200": { description: "Pricing catalog" } } } },
       "/v1/quote": {
@@ -1670,6 +1701,7 @@ export function buildOpenApi(origin) {
         post: {
           operationId: "encodeCall",
           summary: "Deterministic <50ms EVM ABI calldata encoder for DeFi operations ($0.001 USDC via x402)",
+          description: ENCODE_BATCH_EXAMPLE_NOTE,
           "x-payment-info": xpay("0.001000"),
           requestBody: { required: true, content: { "application/json": { schema: X402_RES.encodeCall.schema, example: X402_RES.encodeCall.example } } },
           responses: { "200": { description: "Encoded unsigned calldata + selector + safety hint" }, "402": { description: "x402 Payment Required ($0.001 USDC on Base)" } }
@@ -1836,13 +1868,37 @@ export const TOOLS = [
     inputSchema: { type: "object", properties: {} }
   },
   {
-    name: "swap_encode_call",
-    description: "Paid x402 ($0.001 USDC on Base): Deterministic <50ms EVM ABI calldata encoder for erc20_approve, erc20_revoke, erc20_transfer, weth_wrap, weth_unwrap, permit2_approve, erc721_setApprovalForAll, or custom signature + args. Pass x402_payment (or omit for x402 requirements).",
+    name: "swap_encode_validate",
+    description: "Free: validate a single encoding request or a batch of up to 10 calls before paying. Returns validity, exact price and a ready-to-use paid request; does not return calldata.",
     inputSchema: {
       type: "object",
       properties: {
         chain: { type: "string", default: "base", enum: Object.keys(CHAINS) },
-        op: { type: "string", enum: ENCODE_OPS },
+        op: { type: "string", enum: ENCODE_CALLS_SCHEMA.items.properties.op.enum },
+        token: { type: "string" },
+        spender: { type: "string" },
+        recipient: { type: "string" },
+        operator: { type: "string" },
+        amount: { type: "string" },
+        expiration: { type: "string" },
+        approved: { type: "boolean" },
+        signature: { type: "string" },
+        args: { type: "array" },
+        to: { type: "string" },
+        value: { type: "string" },
+        calls: ENCODE_CALLS_SCHEMA
+      },
+      anyOf: [{ required: ["op"] }, { required: ["calls"] }]
+    }
+  },
+  {
+    name: "swap_encode_call",
+    description: "Paid x402 ($0.001 USDC on Base): Deterministic <50ms EVM ABI calldata encoder for erc20_approve, erc20_revoke, erc20_transfer, weth_wrap, weth_unwrap, permit2_approve, erc721_setApprovalForAll, or custom signature + args. Or pass calls to encode 2-10 operations in one payment for $0.003 USDC. Validate for free first with swap_encode_validate. Pass x402_payment (or omit for x402 requirements).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        chain: { type: "string", default: "base", enum: Object.keys(CHAINS) },
+        op: { type: "string", enum: ENCODE_CALLS_SCHEMA.items.properties.op.enum },
         token: { type: "string", description: "target token/contract 0x address" },
         spender: { type: "string", description: "spender/operator 0x address" },
         recipient: { type: "string", description: "recipient 0x address (for erc20_transfer)" },
@@ -1853,9 +1909,10 @@ export const TOOLS = [
         args: { type: "array", description: "typed arguments for custom signature" },
         to: { type: "string", description: "target contract 0x address for custom call" },
         value: { type: "string", description: "optional native wei value for custom call" },
+        calls: ENCODE_CALLS_SCHEMA,
         x402_payment: { description: "Base64/JSON string or PaymentPayload object for x402 ($0.001 USDC on Base)" }
       },
-      required: ["op"]
+      anyOf: [{ required: ["op"] }, { required: ["calls"] }]
     }
   },
   {
@@ -1944,15 +2001,20 @@ export const TOOLS = [
   }
 ];
 
-async function mcpPaidCall(env, origin, args, R, ok, req) {
-  const sig = payStr(args?.x402_payment);
+async function mcpPaidCall(env, origin, args, R, ok, req, meta = null) {
+  const sig = payStr(args?.x402_payment ?? meta?.["x402/payment"]);
   const creditKey = extractCreditKey(req, args);
   const resp = await handlePaid(env, origin, args || {}, sig, null, R, creditKey, req);
   const data = await resp.json();
+  const settlement = resp.headers.get("payment-response");
+  const metadata = resp.status === 402 && data.paymentRequired
+    ? { "x402/payment-required": data.paymentRequired }
+    : settlement ? { "x402/payment-response": JSON.parse(Buffer.from(settlement, "base64").toString("utf8")) } : null;
   return ok({
     content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
     structuredContent: data,
-    isError: resp.status !== 200
+    isError: resp.status !== 200,
+    ...(metadata ? { _meta: metadata } : {})
   });
 }
 
@@ -1968,12 +2030,16 @@ async function mcp(env, req, origin) {
     try {
       const name = m.params?.name;
       const args = m.params?.arguments || {};
-      if (name === "swap_encode_call") return await mcpPaidCall(env, origin, args, X402_RES.encodeCall, ok, req);
-      if (name === "swap_token_prices") return await mcpPaidCall(env, origin, args, X402_RES.tokenPrices, ok, req);
-      if (name === "swap_token_price") return await mcpPaidCall(env, origin, args, X402_RES.tokenPrice, ok, req);
-      if (name === "swap_pro_quote") return await mcpPaidCall(env, origin, args, X402_RES.proQuote, ok, req);
-      if (name === "swap_safe_build") return await mcpPaidCall(env, origin, args, X402_RES.safeBuild, ok, req);
-      if (name === "swap_credit_pass") return await mcpPaidCall(env, origin, args, X402_RES.creditPass, ok, req);
+      if (name === "swap_encode_validate") {
+        const data = validateEncodingPreview(args, origin);
+        return ok({ content: [{ type: "text", text: JSON.stringify(data, null, 2) }], structuredContent: data, isError: !data.valid });
+      }
+      if (name === "swap_encode_call") return await mcpPaidCall(env, origin, args, X402_RES.encodeCall, ok, req, m.params?._meta);
+      if (name === "swap_token_prices") return await mcpPaidCall(env, origin, args, X402_RES.tokenPrices, ok, req, m.params?._meta);
+      if (name === "swap_token_price") return await mcpPaidCall(env, origin, args, X402_RES.tokenPrice, ok, req, m.params?._meta);
+      if (name === "swap_pro_quote") return await mcpPaidCall(env, origin, args, X402_RES.proQuote, ok, req, m.params?._meta);
+      if (name === "swap_safe_build") return await mcpPaidCall(env, origin, args, X402_RES.safeBuild, ok, req, m.params?._meta);
+      if (name === "swap_credit_pass") return await mcpPaidCall(env, origin, args, X402_RES.creditPass, ok, req, m.params?._meta);
       if (name === "swap_credit_balance") {
         const key = extractCreditKey(req, args);
         const r = await handleCreditBalance(env, new Request(origin + "/v1/credit-balance", { headers: key ? { "x-swaprail-key": key } : {} }), new URL(origin + "/v1/credit-balance"));
@@ -2051,6 +2117,11 @@ export default {
         await recordFreeCheck(env, req, "build");
         return J(out);
       }
+      if (url.pathname === "/v1/encode-validate") {
+        if (req.method !== "POST") return J({ error: "use POST with an encoding request" }, 405);
+        const out = validateEncodingPreview(await readBodyOrQuery(req, url), origin);
+        return J(out, out.valid ? 200 : 400);
+      }
       if (url.pathname === "/v1/chains") return J(listChains(env));
       if (url.pathname === "/v1/pricing") return J(buildPricingCatalog(env, origin));
       if (url.pathname === "/v1/credit-balance") return await handleCreditBalance(env, req, url);
@@ -2081,6 +2152,15 @@ export default {
         const sig1 = req.headers.get("x-payment");
         const creditKey = extractCreditKey(req);
         if (!sig2 && !sig1 && !(creditKey && R.credits > 0)) {
+          if (R.key === "encodeCall") {
+            let preview;
+            try { preview = await readBodyOrQuery(req, url); } catch { preview = null; }
+            if (preview && typeof preview === "object" && !Array.isArray(preview) && Object.prototype.hasOwnProperty.call(preview, "calls")) {
+              try { validateEncoding(preview); }
+              catch (e) { return J({ error: String(e.message || e), charged: false }, 400); }
+              return paymentRequired(env, origin, "PAYMENT-SIGNATURE header is required", { ...R, ...encodingPrice(preview) });
+            }
+          }
           return paymentRequired(env, origin, "PAYMENT-SIGNATURE header is required", R);
         }
         const body = await readBodyOrQuery(req, url);

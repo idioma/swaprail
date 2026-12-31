@@ -1,6 +1,6 @@
 # SwapRail
 
-**Public address (v0.6.4):** The canonical public URL is https://swaprail.txguard.app. The previous URL https://swaprail.aiutino-sfida.workers.dev still works with the same service, prices, and credits. TxGuard is at https://txguard.app; https://txguard.aiutino-sfida.workers.dev also still works.
+**Public address (v0.6.5):** The canonical public URL is https://swaprail.txguard.app. The previous URL https://swaprail.aiutino-sfida.workers.dev still works with the same service, prices, and credits. TxGuard is at https://txguard.app; https://txguard.aiutino-sfida.workers.dev also still works.
 
 Non-custodial best-price token swaps and micro-priced **x402 v2** DeFi endpoints on 10 EVM chains, for people and AI agents. **Remote MCP server, REST API, x402 v2 provider, and web app. No account, no API key.**
 
@@ -111,3 +111,11 @@ See [`examples/starters/`](examples/starters/):
 - [`base-safe-swap-bot-ts`](examples/starters/base-safe-swap-bot-ts): TypeScript Base safe-swap bot with TxGuard pre-sign checks (`npm install && npm run dry-run`).
 - [`base-safe-swap-bot-py`](examples/starters/base-safe-swap-bot-py): Python bot using only the standard library (`python3 bot.py --dry-run`).
 - [`mcp-agent-configs`](examples/starters/mcp-agent-configs): MCP configs for Claude Desktop, Cursor, Windsurf, Cline, OpenClaw, LangGraph & CrewAI.
+
+## Batch calldata encoding and free validation (v0.6.5)
+
+- POST https://swaprail.txguard.app/v1/encode-validate validates a single request or a batch for free and returns the exact price. It does not return calldata.
+- POST https://swaprail.txguard.app/v1/encode-call costs 0.001 USDC (1 credit) for one call, or 0.003 USDC (3 credits) for 2-10 calls sent together in `calls`.
+- Example: {"chain":"base","calls":[{"op":"erc20_revoke","token":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","spender":"0x6131B5fae19EA4f9D964eAc0408E4408b66337b5"},{"op":"erc20_approve","token":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","spender":"0x6131B5fae19EA4f9D964eAc0408E4408b66337b5","amount":"1000000"}]}
+- MCP: use free swap_encode_validate, then swap_encode_call. Paid MCP tools return standard _meta["x402/payment-required"] and accept _meta["x402/payment"].
+- Official MCP client example, including free pre-sign checks on txguard.app: https://github.com/idioma/swaprail/blob/main/examples/mcp-encode-and-guard.mjs

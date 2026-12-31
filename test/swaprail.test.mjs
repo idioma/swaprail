@@ -336,7 +336,7 @@ test("pay-after-success: does NOT settle when computation fails", async () => {
   }
 });
 
-test("POST /mcp exposes 10 tools and supports x402 paid tool calls", async () => {
+test("POST /mcp exposes 11 tools and supports x402 paid tool calls", async () => {
   const postMcp = (body) => worker.fetch(new Request("https://swaprail.test/mcp", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -344,8 +344,8 @@ test("POST /mcp exposes 10 tools and supports x402 paid tool calls", async () =>
   }), ENV);
 
   const list = await (await postMcp({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json();
-  assert.equal(list.result.tools.length, 10);
-  assert.deepEqual(list.result.tools.map((t) => t.name), ["swap_quote", "swap_build", "swap_chains", "swap_encode_call", "swap_token_prices", "swap_token_price", "swap_pro_quote", "swap_safe_build", "swap_credit_pass", "swap_credit_balance"]);
+  assert.equal(list.result.tools.length, 11);
+  assert.deepEqual(list.result.tools.map((t) => t.name), ["swap_quote", "swap_build", "swap_chains", "swap_encode_validate", "swap_encode_call", "swap_token_prices", "swap_token_price", "swap_pro_quote", "swap_safe_build", "swap_credit_pass", "swap_credit_balance"]);
 
   const unpaid = await (await postMcp({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "swap_token_price", arguments: { chain: "base", token: "native" } } })).json();
   assert.equal(unpaid.result.isError, true);
@@ -374,7 +374,7 @@ test("stdio.mjs handles initialize and tools/list over stdin/stdout", async () =
   const lines = out.trim().split("\n").map((l) => JSON.parse(l));
   assert.equal(lines.length, 2);
   assert.equal(lines[0].result.serverInfo.version, VERSION);
-  assert.equal(lines[1].result.tools.length, 10);
+  assert.equal(lines[1].result.tools.length, 11);
 });
 
 test("POST /v1/encode-call encodes all DeFi presets & custom ABI deterministically in <50ms", async () => {
@@ -899,8 +899,8 @@ test("v0.5.3: GET /mcp and GET /mcp/ return 200 JSON MCP discovery; POST /mcp un
       assert.equal(d.version, VERSION);
       assert.equal(d.transport, "streamable-http");
       assert.equal(d.endpoint, "https://swaprail.test/mcp");
-      assert.equal(d.toolsCount, 10);
-      assert.equal(d.tools.length, 10);
+      assert.equal(d.toolsCount, 11);
+      assert.equal(d.tools.length, 11);
       assert.ok(d.tools.includes("swap_quote"));
       assert.equal(d.serverCard, "https://swaprail.test/.well-known/mcp/server-card.json");
       assert.equal(d.x402.version, 2);
@@ -912,5 +912,5 @@ test("v0.5.3: GET /mcp and GET /mcp/ return 200 JSON MCP discovery; POST /mcp un
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })
   }), ENV);
   assert.equal(post.status, 200);
-  assert.equal((await post.json()).result.tools.length, 10);
+  assert.equal((await post.json()).result.tools.length, 11);
 });
