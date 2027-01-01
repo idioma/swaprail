@@ -127,6 +127,8 @@ export function buildAgentCard(origin) {
     version: VERSION,
     protocolVersion: "0.3.0",
     documentationUrl: origin + "/docs",
+    x402Discovery: origin + "/.well-known/x402",
+    securityTxt: "https://swaprail.txguard.app/.well-known/security.txt",
     iconUrl: origin + "/logo-400.png",
     provider: {
       organization: "SwapRail",

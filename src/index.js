@@ -11,7 +11,7 @@ import { buildDocsHtml } from "./docs.js";
 import { recordPaymentFailure, paymentFailureStats, payerOf } from "./payment-failures.js";
 import { callFacilitator as routeFacilitator, activeFacilitators, facilitatorInfo, facilitatorName, withBazaarEcho, decodePayment, paymentVersion, normalizePayment } from "./cdp-facilitator.js";
 import { discoveryDescription, discoveryInputExample, fullDiscovery, pickDiscovery, withCanonicalDiscovery, enrichCompactDiscovery } from "./discovery-metadata.js";
-export const VERSION = "0.6.5";
+export const VERSION = "0.6.6";
 // Same text as the live 402 `resource.description` of each paid endpoint, so a bazaar listing registered with it is attested.
 const UV_DESCR = {
   "/v1/encode-call": "Deterministic <50ms EVM ABI calldata encoder for DeFi ops (ERC-20 approve/revoke/transfer, WETH wrap/unwrap, Permit2, ERC-721, custom).",
@@ -1559,6 +1559,9 @@ export function buildWellKnownX402(env, origin) {
     skill: origin + "/skill.md",
     openapi: origin + "/openapi.json",
     mcpServerCard: origin + "/.well-known/mcp/server-card.json",
+    canonicalUrl: "https://swaprail.txguard.app",
+    agentCard: origin + "/.well-known/agent-card.json",
+    securityTxt: "https://swaprail.txguard.app/.well-known/security.txt",
     // v0.5.5: URL strings first (existing clients), then origin-attestation objects (url, accepts, description, metadata)
     // that bazaars such as Ultravioleta DAO read from `resources` to mark self-registered listings origin-attested.
     resources: [...ALL_X402.map((R) => origin + R.path), ...ALL_X402.map((R) => ({ url: origin + R.path, type: "http", description: UV_DESCR[R.path] || R.descr, accepts: [{ scheme: "exact", network: "eip155:8453", asset: USDC_BASE, amount: String(buildReqs(env, origin, 2, R).amount), payTo: payToOf(env), maxTimeoutSeconds: 120, extra: { name: "USD Coin", version: "2" } }], metadata: { category: "defi", provider: "SwapRail", tags: UV_TAGS[R.path] || [] } }))],
